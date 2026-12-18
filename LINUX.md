@@ -64,6 +64,18 @@ Create a runnable app image:
 # output: desktopApp/build/compose/binaries/main/app/CloudStream/
 ```
 
+Install it for the current user (app menu entry, icon and `cloudstream` CLI symlink):
+
+```bash
+scripts/install-desktop.sh
+```
+
+This copies the app image to `~/.local/opt/cloudstream`, installs
+`~/.local/share/applications/cloudstream.desktop` and the hicolor icon, links
+`~/.local/bin/cloudstream`, and refreshes the desktop database/KDE menu cache.
+Pass `--skip-build` to reuse the existing app image or `--uninstall` to remove
+everything again.
+
 Create a Debian package (requires `dpkg-deb` and `fakeroot`):
 
 ```bash
@@ -100,3 +112,5 @@ Override the preferences file with `-Dcloudstream.preferences.file=/path/to/file
   framework APIs used by extensions
 - `desktopApp/src/jvmMain/kotlin/com/lagradost/cloudstream3/plugins/Plugin.kt` —
   desktop counterpart of the Android `Plugin` base class
+- `scripts/install-desktop.sh` — per-user app image + `.desktop` menu integration
+  (supports `--skip-build` and `--uninstall`)
