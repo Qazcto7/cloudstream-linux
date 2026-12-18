@@ -282,7 +282,8 @@ class JvmRepositoryManager(
             .build()
         val response = httpClient.send(request, HttpResponse.BodyHandlers.ofString())
         if (response.statusCode() !in 200..299) {
-            throw IOException("HTTP ${response.statusCode()} while fetching $url")
+            val hint = if (response.statusCode() == 404) " (not found — check the repository URL or branch)" else ""
+            throw IOException("HTTP ${response.statusCode()} while fetching $url$hint")
         }
         json.decodeFromString(deserializer, response.body())
     }
@@ -386,9 +387,22 @@ class JvmRepositoryManager(
     }
 }
 
+private val GITHUB_BLOB_REGEX =
+    Regex("^https?://(?:www\\.)?github\\.com/([^/]+)/([^/]+)/blob/([^/]+)/([^?#]+)(?:[?#].*)?$")
+private val GITHUB_TREE_REGEX =
+    Regex("^https?://(?:www\\.)?github\\.com/([^/]+)/([^/]+)/tree/([^/]+)(?:/([^?#]+))?(?:[?#].*)?$")
+private val GITHUB_REPO_REGEX =
+    Regex("^https?://(?:www\\.)?github\\.com/([^/]+)/([^/?#]+?)(?:\\.git)?/?(?:[?#].*)?$")
+
+/** Old repository manifests that moved to a maintained fork. Keys are lowercase substrings. */
+private val LEGACY_REPOSITORY_REDIRECTS: List<Pair<String, String>> = listOf(
+    "kraptor123/cs-kraptor" to "https://raw.githubusercontent.com/aytzey/cs-kraptor/refs/heads/master/repo.json",
+)
+
 /**
  * Normalizes the repository URL formats accepted by CloudStream:
- * plain URL, `cloudstreamrepo://...`, and `https://cs.repo/?...` wrappers.
+ * plain URL, `cloudstreamrepo://...`, `https://cs.repo/?...` wrappers and
+ * GitHub web URLs (`github.com/owner/repo`, `/blob/<branch>/<path>`, `/tree/<branch>`).
  */
 internal fun normalizeRepositoryUrl(raw: String): String? {
     val fixed = raw.trim()
@@ -397,13 +411,35 @@ internal fun normalizeRepositoryUrl(raw: String): String? {
         Regex("^(cloudstreamrepo://)|(https?://cs\\.repo/\\??)"),
         "",
     )
-    val candidate = when {
+    val normalized = when {
         unwrapped.startsWith("http://") || unwrapped.startsWith("https://") -> unwrapped
         unwrapped.contains("://") -> return null
         else -> "https://$unwrapped"
     }
-    val uri = runCatching { URI(candidate) }.getOrNull() ?: return null
+
+    val lower = normalized.lowercase()
+    LEGACY_REPOSITORY_REDIRECTS.firstOrNull { (legacy, _) -> lower.contains(legacy) }
+        ?.let { return it.second }
+
+    GITHUB_BLOB_REGEX.find(normalized)?.let { match ->
+        val (owner, repo, branch, path) = match.destructured
+        return "https://raw.githubusercontent.com/$owner/$repo/$branch/$path"
+    }
+    GITHUB_TREE_REGEX.find(normalized)?.let { match ->
+        val owner = match.groupValues[1]
+        val repo = match.groupValues[2]
+        val branch = match.groupValues[3]
+        val path = match.groupValues[4].trim('/').ifBlank { "repo.json" }
+        return "https://raw.githubusercontent.com/$owner/$repo/$branch/$path"
+    }
+    GITHUB_REPO_REGEX.find(normalized)?.let { match ->
+        val owner = match.groupValues[1]
+        val repo = match.groupValues[2].removeSuffix(".git")
+        return "https://raw.githubusercontent.com/$owner/$repo/HEAD/repo.json"
+    }
+
+    val uri = runCatching { URI(normalized) }.getOrNull() ?: return null
     if (uri.scheme != "http" && uri.scheme != "https") return null
     if (uri.host.isNullOrBlank()) return null
-    return candidate
+    return normalized
 }

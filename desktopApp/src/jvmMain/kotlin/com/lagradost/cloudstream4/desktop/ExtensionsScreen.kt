@@ -543,7 +543,7 @@ private fun AddRepositoryDialogUi(
                     value = dialog.url,
                     placeHolder = "https://example.com/repo.json",
                     modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
+                    singleLine = false,
                     onValueChange = { if (!dialog.loading) onUrlChange(it) },
                 )
                 if (dialog.loading) {

@@ -103,6 +103,28 @@ class DesktopCompatTest {
             "https://example.com/repo.json",
             normalizeRepositoryUrl("example.com/repo.json"),
         )
+        assertEquals(
+            "https://raw.githubusercontent.com/aytzey/cs-kraptor/HEAD/repo.json",
+            normalizeRepositoryUrl("https://github.com/aytzey/cs-kraptor"),
+        )
+        assertEquals(
+            "https://raw.githubusercontent.com/owner/repo/main/path/repo.json",
+            normalizeRepositoryUrl("https://github.com/owner/repo/blob/main/path/repo.json"),
+        )
+        assertEquals(
+            "https://raw.githubusercontent.com/owner/repo/dev/repo.json",
+            normalizeRepositoryUrl("https://github.com/owner/repo/tree/dev"),
+        )
+        assertEquals(
+            "https://raw.githubusercontent.com/aytzey/cs-kraptor/refs/heads/master/repo.json",
+            normalizeRepositoryUrl(
+                "https://raw.githubusercontent.com/Kraptor123/cs-kraptor/refs/heads/master/repo.json"
+            ),
+        )
+        assertEquals(
+            "https://raw.githubusercontent.com/aytzey/cs-kraptor/refs/heads/master/repo.json",
+            normalizeRepositoryUrl("cloudstreamrepo://raw.githubusercontent.com/Kraptor123/cs-kraptor/master/repo.json"),
+        )
         assertNull(normalizeRepositoryUrl("   "))
         assertNull(normalizeRepositoryUrl("ftp://example.com/repo.json"))
     }
