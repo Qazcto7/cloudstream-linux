@@ -25,6 +25,6 @@ fun main() = application {
             window.minimumSize = Dimension(960, 640)
             onDispose {}
         }
-        CloudStreamDesktopApp()
+        CloudStreamDesktopApp(windowState = windowState)
     }
 }

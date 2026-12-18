@@ -30,6 +30,14 @@ Working:
   with backdrop/poster, horizontal poster rows, search results poster grid and
   poster/backdrop detail pages; images are loaded asynchronously and cached under
   `~/.cache/cloudstream/images`
+- **Turkish & English UI**: switch language from Settings → Appearance → Language
+  (also applies to Discord Rich Presence status text)
+- **Fullscreen playback**: the embedded player has a Fullscreen/Exit fullscreen
+  button that expands the window and hides the bottom navigation bar
+- **NSFW / +18 support**: enabling Settings → Extensions & providers → Show NSFW
+  providers includes 18+ plugins/providers (for example the `Cs-GizliKeyif` repo)
+- **Correct video colors**: libmpv frames are rendered with RGB0 (RGBX) ordering
+  matching Skia's `RGB_888X` format
 - **Discord Rich Presence**: optional RPC activity over Discord's Unix IPC socket
   ("Browsing …" while navigating, movie/episode title, pause state, progress and
   poster while playing); configure/toggle in Settings → Discord (default app ID

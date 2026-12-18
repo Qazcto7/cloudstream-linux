@@ -54,6 +54,7 @@ import kotlin.uuid.Uuid
 
 @Composable
 fun ExtensionsScreen(viewModel: ExtensionsViewModel2, pluginManager: JvmPluginManager) {
+    val strings = LocalDesktopStrings.current
     val state by viewModel.state.collectAsState()
     var searchQuery by remember { mutableStateOf(state.pluginFilter.query.query) }
     val scope = rememberCoroutineScope()
@@ -91,18 +92,18 @@ fun ExtensionsScreen(viewModel: ExtensionsViewModel2, pluginManager: JvmPluginMa
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Extensions",
+                    text = strings.extensionsTitle,
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "Browse repositories and install provider plugins.",
+                    text = strings.extensionsSubtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             WhiteButton(
-                text = "Add repository",
+                text = strings.addRepository,
                 onClick = {
                     viewModel.onAction(
                         ExtensionsAction.SetRepositoryDialog(AddRepositoryDialog())
@@ -149,6 +150,7 @@ private fun RepositoryPanel(
     onAction: (ExtensionsAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalDesktopStrings.current
     Column(
         modifier = modifier
             .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp))
@@ -156,7 +158,7 @@ private fun RepositoryPanel(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "Repositories",
+                text = strings.repositories,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
@@ -177,12 +179,12 @@ private fun RepositoryPanel(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "All repositories",
+                            text = strings.allRepositories,
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                         )
                         Text(
-                            text = pluginCountText(state.plugins.data.size),
+                            text = strings.pluginCount(state.plugins.data.size),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (selected) {
                                 Color.White.copy(alpha = 0.8f)
@@ -217,6 +219,7 @@ private fun RepositoryRow(
     onRetry: () -> Unit,
     onRemove: () -> Unit,
 ) {
+    val strings = LocalDesktopStrings.current
     SelectableRow(selected = selected, onClick = onClick) {
         val secondaryColor = if (selected) {
             Color.White.copy(alpha = 0.8f)
@@ -233,19 +236,19 @@ private fun RepositoryRow(
             )
             when (val status = repository.status) {
                 RepositoryStatus.Loading -> Text(
-                    text = "Loading…",
+                    text = strings.loading,
                     style = MaterialTheme.typography.labelSmall,
                     color = secondaryColor,
                 )
 
                 RepositoryStatus.Success -> Text(
-                    text = pluginCountText(pluginCount),
+                    text = strings.pluginCount(pluginCount),
                     style = MaterialTheme.typography.labelSmall,
                     color = secondaryColor,
                 )
 
                 is RepositoryStatus.Failure -> Text(
-                    text = status.cause.message ?: "Failed to load",
+                    text = status.cause.message ?: strings.failedToLoad,
                     style = MaterialTheme.typography.labelSmall,
                     color = if (selected) Color.White else MaterialTheme.colorScheme.error,
                     maxLines = 2,
@@ -256,14 +259,14 @@ private fun RepositoryRow(
         Column(horizontalAlignment = Alignment.End) {
             if (repository.status is RepositoryStatus.Failure) {
                 Text(
-                    text = "Retry",
+                    text = strings.retry,
                     style = MaterialTheme.typography.labelSmall,
                     color = if (selected) Color.White else MaterialTheme.colorScheme.primary,
                     modifier = Modifier.clickable(onClick = onRetry).padding(vertical = 2.dp),
                 )
             }
             Text(
-                text = "Remove",
+                text = strings.remove,
                 style = MaterialTheme.typography.labelSmall,
                 color = secondaryColor,
                 modifier = Modifier.clickable(onClick = onRemove).padding(vertical = 2.dp),
@@ -305,10 +308,11 @@ private fun PluginPanel(
     onDeletePlugin: (Plugin) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalDesktopStrings.current
     Column(modifier = modifier) {
         BlackTextField(
             value = searchQuery,
-            placeHolder = "Search plugins",
+            placeHolder = strings.searchPlugins,
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             onValueChange = onSearchQueryChange,
@@ -317,15 +321,9 @@ private fun PluginPanel(
         val plugins = state.plugins.sorted.mapNotNull { uuid ->
             state.plugins[uuid]?.let { uuid to it }
         }
-        val summary = buildString {
-            append(pluginCountText(plugins.size))
-            val selectedRepository = state.pluginFilter.repository
-                ?.let { state.repositories[it]?.info?.name }
-            if (selectedRepository != null) {
-                append(" in ")
-                append(selectedRepository)
-            }
-        }
+        val selectedRepository = state.pluginFilter.repository
+            ?.let { state.repositories[it]?.info?.name }
+        val summary = strings.pluginsInRepository(plugins.size, selectedRepository)
         Text(
             text = summary,
             style = MaterialTheme.typography.labelLarge,
@@ -336,16 +334,16 @@ private fun PluginPanel(
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = "Nothing here yet",
+                        text = strings.noPluginsTitle,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
                         text = if (state.repositories.data.isEmpty()) {
-                            "Add a repository to start browsing plugins."
+                            strings.noPluginsNoRepository
                         } else {
-                            "No plugins match the current filter."
+                            strings.noPluginsFilter
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -374,6 +372,7 @@ private fun PluginCard(
     onAction: (ExtensionsAction) -> Unit,
     onDelete: () -> Unit,
 ) {
+    val strings = LocalDesktopStrings.current
     Surface(
         color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onBackground,
@@ -403,7 +402,7 @@ private fun PluginCard(
                     if (plugin.info.status == 0) {
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "Unavailable",
+                            text = strings.unavailable,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.error,
                         )
@@ -463,7 +462,9 @@ private fun PluginCard(
                     is PluginStatus.Failed -> {
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "Download failed: ${status.cause.message ?: status.cause::class.simpleName}",
+                            text = strings.downloadFailed(
+                                status.cause.message ?: status.cause::class.simpleName ?: "error"
+                            ),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.error,
                             maxLines = 2,
@@ -487,31 +488,32 @@ private fun PluginAction(
     onAction: (ExtensionsAction) -> Unit,
     onDelete: () -> Unit,
 ) {
+    val strings = LocalDesktopStrings.current
     when (plugin.status) {
         is PluginStatus.Downloading -> BlackButton(
-            text = "Cancel",
+            text = strings.cancel,
             onClick = { onAction(ExtensionsAction.CancelPluginDownloader(uuid)) },
         )
 
         is PluginStatus.Failed -> WhiteButton(
-            text = "Retry",
+            text = strings.retry,
             onClick = { onAction(ExtensionsAction.DownloadPlugin(uuid)) },
         )
 
         PluginStatus.Idle -> when {
             plugin.downloadLocation != null -> BlackButton(
-                text = "Remove",
+                text = strings.remove,
                 onClick = onDelete,
             )
 
             plugin.info.status == 0 || plugin.source == null -> Text(
-                text = "Unavailable",
+                text = strings.unavailable,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             else -> WhiteButton(
-                text = "Install",
+                text = strings.install,
                 onClick = { onAction(ExtensionsAction.DownloadPlugin(uuid)) },
             )
         }
@@ -525,16 +527,17 @@ private fun AddRepositoryDialogUi(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val strings = LocalDesktopStrings.current
     AlertDialog(
         onDismissRequest = { if (!dialog.loading) onDismiss() },
         containerColor = MaterialTheme.colorScheme.background,
         titleContentColor = MaterialTheme.colorScheme.onBackground,
         textContentColor = MaterialTheme.colorScheme.onBackground,
-        title = { Text("Add repository") },
+        title = { Text(strings.addRepository) },
         text = {
             Column {
                 Text(
-                    text = "Paste a CloudStream repository manifest URL.",
+                    text = strings.addRepositoryPrompt,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -555,7 +558,7 @@ private fun AddRepositoryDialogUi(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "Fetching repository…",
+                        text = strings.fetchingRepository,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -573,14 +576,14 @@ private fun AddRepositoryDialogUi(
         confirmButton = {
             if (!dialog.loading) {
                 WhiteButton(
-                    text = "Add",
+                    text = strings.add,
                     onClick = { if (dialog.url.isNotBlank()) onConfirm() },
                 )
             }
         },
         dismissButton = {
             if (!dialog.loading) {
-                BlackButton(text = "Cancel", onClick = onDismiss)
+                BlackButton(text = strings.cancel, onClick = onDismiss)
             }
         },
     )
@@ -592,5 +595,3 @@ private fun formatBytes(bytes: Long): String = when {
     else -> "$bytes B"
 }
 
-private fun pluginCountText(count: Int): String =
-    if (count == 1) "1 plugin" else "$count plugins"

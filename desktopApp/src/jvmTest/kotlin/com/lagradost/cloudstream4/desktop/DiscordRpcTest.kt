@@ -94,7 +94,9 @@ class DiscordRpcTest {
             isDaemon = true
             start()
         }
-        val manager = DiscordRpcManager(inMemoryAppSettings(), listOf(path))
+        val settings = inMemoryAppSettings()
+        settings.general.locale.set("en")
+        val manager = DiscordRpcManager(settings, listOf(path))
         try {
             manager.updateBrowsing("Home")
             awaitCondition(6_000) { frames.any { it.contains("Browsing Home") } }

@@ -197,6 +197,26 @@ class DesktopCompatTest {
     }
 
     @Test
+    fun desktopLocalizationSupportsTurkishAndEnglish() {
+        val tr = desktopStrings(DesktopLanguage.Turkish)
+        val en = desktopStrings(DesktopLanguage.English)
+        assertEquals(DesktopLanguage.Turkish, desktopLanguageFromCode(""))
+        assertEquals(DesktopLanguage.Turkish, desktopLanguageFromCode("tr"))
+        assertEquals(DesktopLanguage.English, desktopLanguageFromCode("en"))
+        assertEquals(DesktopLanguage.English, desktopLanguageFromCode("en-US"))
+        assertEquals("Ana Sayfa", tr.home)
+        assertEquals("Home", en.home)
+        assertEquals("\"x\" için 1 sonuç", tr.resultsFor("x", 1))
+        assertEquals("1 result for \"x\"", en.resultsFor("x", 1))
+        assertEquals("2 results for \"x\"", en.resultsFor("x", 2))
+        assertEquals("2 eklenti", tr.pluginCount(2))
+        assertEquals("1 plugin", en.pluginCount(1))
+        assertEquals("2 plugins", en.pluginCount(2))
+        assertEquals("Fullscreen", en.fullscreen)
+        assertEquals("Tam ekran", tr.fullscreen)
+    }
+
+    @Test
     fun formatsPlaybackTime() {
         assertEquals("00:00", formatPlaybackTime(0.0))
         assertEquals("01:05", formatPlaybackTime(65.7))

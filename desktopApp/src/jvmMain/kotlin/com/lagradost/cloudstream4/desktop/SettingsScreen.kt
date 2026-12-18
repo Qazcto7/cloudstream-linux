@@ -13,15 +13,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.lagradost.cloudstream4.AppSettings
-import com.lagradost.cloudstream4.theme.primaryColorPreferenceEntries
-import com.lagradost.cloudstream4.theme.themePreferenceEntries
 import com.mihon.common.preference.FilePreferenceStore
 import com.mihon.presentation.settings.Preference
 import com.mihon.presentation.settings.PreferenceScreen
 import kotlinx.collections.immutable.persistentListOf
 
-private val desktopDnsPreferenceEntries: Map<Int, String> = linkedMapOf(
-    0 to "System",
+private fun desktopDnsPreferenceEntries(strings: DesktopStrings): Map<Int, String> = linkedMapOf(
+    0 to strings.dnsSystem,
     2 to "Cloudflare",
     1 to "Google",
     4 to "AdGuard",
@@ -31,88 +29,102 @@ private val desktopDnsPreferenceEntries: Map<Int, String> = linkedMapOf(
     8 to "Canadian Shield",
 )
 
+private val languagePreferenceEntries: Map<String, String> = linkedMapOf(
+    "tr" to DesktopLanguage.Turkish.nativeName,
+    "en" to DesktopLanguage.English.nativeName,
+)
+
 @Composable
 fun SettingsScreen(settings: AppSettings) {
+    val strings = LocalDesktopStrings.current
     val items: List<Preference> = persistentListOf(
         Preference.PreferenceGroup(
-            title = "Appearance",
+            title = strings.appearance,
             preferenceItems = persistentListOf(
                 Preference.PreferenceItem.ListPreference(
+                    preference = settings.general.locale,
+                    entries = languagePreferenceEntries,
+                    title = strings.languageSetting,
+                    subtitleProvider = { value, entries ->
+                        entries[value] ?: desktopLanguageFromCode(value).nativeName
+                    },
+                ),
+                Preference.PreferenceItem.ListPreference(
                     preference = settings.ui.theme,
-                    entries = themePreferenceEntries,
-                    title = "Theme",
+                    entries = strings.themeEntries,
+                    title = strings.theme,
                 ),
                 Preference.PreferenceItem.ListPreference(
                     preference = settings.ui.primaryColor,
-                    entries = primaryColorPreferenceEntries,
-                    title = "Primary color",
+                    entries = strings.primaryColorEntries,
+                    title = strings.primaryColor,
                 ),
             ),
         ),
         Preference.PreferenceGroup(
-            title = "Extensions & providers",
+            title = strings.extensionsAndProviders,
             preferenceItems = persistentListOf(
                 Preference.PreferenceItem.SwitchPreference(
                     preference = settings.provider.enableNsfwOnProviders,
-                    title = "Show NSFW providers",
-                    subtitle = "Include 18+ providers in extension listings",
+                    title = strings.showNsfw,
+                    subtitle = strings.showNsfwSubtitle,
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = settings.plugins.autoUpdate,
-                    title = "Auto-update plugins",
-                    subtitle = "Refresh installed plugins when repositories change",
+                    title = strings.autoUpdatePlugins,
+                    subtitle = strings.autoUpdatePluginsSubtitle,
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = settings.general.jsdelivrProxy,
-                    title = "Use jsDelivr proxy",
-                    subtitle = "Fetch GitHub-hosted manifests through cdn.jsdelivr.net",
+                    title = strings.useJsdelivr,
+                    subtitle = strings.useJsdelivrSubtitle,
                 ),
             ),
         ),
         Preference.PreferenceGroup(
-            title = "Network",
+            title = strings.network,
             preferenceItems = persistentListOf(
                 Preference.PreferenceItem.ListPreference(
                     preference = settings.general.desktopDns,
-                    entries = desktopDnsPreferenceEntries,
-                    title = "DNS over HTTPS",
-                    subtitle = "Bypass ISP DNS blocks (Cloudflare is recommended)",
+                    entries = desktopDnsPreferenceEntries(strings),
+                    title = strings.dnsOverHttps,
+                    subtitle = strings.dnsSubtitle,
                 ),
             ),
         ),
         Preference.PreferenceGroup(
-            title = "Discord",
+            title = strings.discord,
             preferenceItems = persistentListOf(
                 Preference.PreferenceItem.SwitchPreference(
                     preference = settings.discord.enabled,
-                    title = "Discord Rich Presence",
-                    subtitle = "Show what you are browsing and watching on Discord",
+                    title = strings.discordRichPresence,
+                    subtitle = strings.discordRichPresenceSubtitle,
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = settings.discord.showBrowsing,
-                    title = "Show browsing status",
-                    subtitle = "Show the current CloudStream screen when nothing is playing",
+                    title = strings.showBrowsing,
+                    subtitle = strings.showBrowsingSubtitle,
                 ),
                 Preference.PreferenceItem.EditTextPreference(
                     preference = settings.discord.clientId,
-                    title = "Discord Application ID",
-                    subtitle = "Used for Rich Presence (leave default or use your own Discord app)",
+                    title = strings.discordAppId,
+                    subtitle = strings.discordAppIdSubtitle,
                 ),
             ),
         ),
         Preference.PreferenceGroup(
-            title = "Storage",
+            title = strings.storage,
             preferenceItems = persistentListOf(
                 Preference.PreferenceItem.TextPreference(
-                    title = "Preferences file",
+                    title = strings.preferencesFile,
                     subtitle = FilePreferenceStore.defaultFile().toString(),
                 ),
                 Preference.PreferenceItem.TextPreference(
-                    title = "Repositories file",
+                    title = strings.repositoriesFile,
                     subtitle = DesktopPaths.repositoriesFile.toString(),
                 ),
                 Preference.PreferenceItem.TextPreference(
-                    title = "Plugins folder",
+                    title = strings.pluginsFolder,
                     subtitle = DesktopPaths.pluginsDir.toString(),
                 ),
             ),
@@ -122,12 +134,12 @@ fun SettingsScreen(settings: AppSettings) {
     Column(modifier = Modifier.fillMaxSize().padding(top = 28.dp)) {
         Column(modifier = Modifier.padding(horizontal = 28.dp)) {
             Text(
-                text = "Settings",
+                text = strings.settingsTitle,
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = "Appearance, extensions and where CloudStream keeps your data.",
+                text = strings.settingsSubtitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

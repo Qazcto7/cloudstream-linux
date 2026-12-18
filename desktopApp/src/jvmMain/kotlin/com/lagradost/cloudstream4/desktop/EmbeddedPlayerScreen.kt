@@ -54,7 +54,10 @@ fun EmbeddedPlayerScreen(
     discordRpc: DiscordRpcManager,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    fullscreen: Boolean = false,
+    onToggleFullscreen: () -> Unit = {},
 ) {
+    val strings = LocalDesktopStrings.current
     var controller by remember { mutableStateOf<MpvController?>(null) }
     var controllerError by remember { mutableStateOf<String?>(null) }
     var playbackError by remember { mutableStateOf<String?>(null) }
@@ -130,7 +133,7 @@ fun EmbeddedPlayerScreen(
         if (controller != null && frame == null) {
             delay(30_000)
             if (frame == null && controllerError == null && playbackError == null) {
-                playbackError = "Timed out while opening stream."
+                playbackError = strings.openingStreamTimeout
             }
         }
     }
@@ -139,11 +142,11 @@ fun EmbeddedPlayerScreen(
     val sliderMax = max(1.0, duration).toFloat()
     val sliderValue = if (seeking) seekPosition.toFloat() else position.toFloat().coerceIn(0f, sliderMax)
 
-    Column(modifier = modifier.fillMaxSize().padding(28.dp)) {
+    Column(modifier = modifier.fillMaxSize().padding(if (fullscreen) 16.dp else 28.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Now playing",
+                    text = strings.nowPlaying,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -155,7 +158,12 @@ fun EmbeddedPlayerScreen(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            BlackButton(text = "Close", onClick = onClose)
+            BlackButton(
+                text = if (fullscreen) strings.exitFullscreen else strings.fullscreen,
+                onClick = onToggleFullscreen,
+            )
+            Spacer(Modifier.width(8.dp))
+            BlackButton(text = strings.close, onClick = onClose)
         }
         Spacer(Modifier.height(16.dp))
         Box(
@@ -172,7 +180,7 @@ fun EmbeddedPlayerScreen(
                     modifier = Modifier.padding(24.dp),
                 ) {
                     Text(
-                        text = "Playback failed",
+                        text = strings.playbackFailed,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White,
@@ -187,20 +195,20 @@ fun EmbeddedPlayerScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (ExternalPlayer.mpvPath != null || ExternalPlayer.vlcPath != null) {
                             WhiteButton(
-                                text = if (ExternalPlayer.mpvPath != null) "Open in mpv" else "Open in VLC",
+                                text = if (ExternalPlayer.mpvPath != null) strings.openInMpv else strings.openInVlc,
                                 onClick = {
                                     ExternalPlayer.play(request.link)
-                                        .onSuccess { externalMessage = "Opened in external player" }
-                                        .onFailure { t -> externalMessage = "External player failed: ${t.readableMessage()}" }
+                                        .onSuccess { externalMessage = strings.openedExternalPlayer }
+                                        .onFailure { t -> externalMessage = strings.externalPlayerFailed(t.readableMessage()) }
                                 },
                             )
                         }
                         BlackButton(
-                            text = "Copy URL",
+                            text = strings.copyUrl,
                             onClick = {
                                 ExternalPlayer.copyToClipboard(request.link.url)
-                                    .onSuccess { externalMessage = "URL copied to clipboard" }
-                                    .onFailure { t -> externalMessage = "Clipboard error: ${t.readableMessage()}" }
+                                    .onSuccess { externalMessage = strings.urlCopied }
+                                    .onFailure { t -> externalMessage = strings.clipboardError(t.readableMessage()) }
                             },
                         )
                     }
@@ -225,7 +233,7 @@ fun EmbeddedPlayerScreen(
                     CircularProgressIndicator(color = Color.White)
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        text = "Opening stream…",
+                        text = strings.openingStream,
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color.White,
                     )
@@ -241,9 +249,9 @@ fun EmbeddedPlayerScreen(
                 val active = controller
                 WhiteButton(
                     text = when {
-                        ended -> "Replay"
-                        paused -> "Play"
-                        else -> "Pause"
+                        ended -> strings.replay
+                        paused -> strings.play
+                        else -> strings.pause
                     },
                     onClick = {
                         if (ended) {
@@ -282,7 +290,7 @@ fun EmbeddedPlayerScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = "Vol",
+                    text = strings.volume,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

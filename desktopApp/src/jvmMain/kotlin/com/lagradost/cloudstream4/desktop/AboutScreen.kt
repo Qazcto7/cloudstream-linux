@@ -29,6 +29,7 @@ import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun AboutScreen() {
+    val strings = LocalDesktopStrings.current
     Column(modifier = Modifier.fillMaxSize().padding(28.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Image(
@@ -44,7 +45,7 @@ fun AboutScreen() {
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "Linux desktop preview — 4.9.1",
+                    text = strings.aboutVersion,
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -59,18 +60,13 @@ fun AboutScreen() {
         ) {
             Column(modifier = Modifier.padding(20.dp)) {
                 Text(
-                    text = "About this port",
+                    text = strings.aboutPortTitle,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "CloudStream's shared Compose Multiplatform UI and networking library, " +
-                        "packaged as a native Linux desktop application. .cs3 extensions are " +
-                        "translated from DEX to JVM bytecode at load time, so providers can be " +
-                        "browsed and searched. Streams play in an embedded libmpv player (with " +
-                        "external mpv/VLC fallback), and a small Android compatibility layer keeps " +
-                        "framework-dependent extensions loadable.",
+                    text = strings.aboutPortDescription,
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
@@ -84,15 +80,15 @@ fun AboutScreen() {
         ) {
             Column(modifier = Modifier.padding(20.dp)) {
                 Text(
-                    text = "Data locations",
+                    text = strings.dataLocations,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.height(10.dp))
-                PathRow("Preferences", FilePreferenceStore.defaultFile().toString())
-                PathRow("Repositories", DesktopPaths.repositoriesFile.toString())
-                PathRow("Plugins", DesktopPaths.pluginsDir.toString())
-                PathRow("Cache", DesktopPaths.cacheDir.toString())
+                PathRow(strings.preferencesLabel, FilePreferenceStore.defaultFile().toString())
+                PathRow(strings.repositoriesLabel, DesktopPaths.repositoriesFile.toString())
+                PathRow(strings.pluginsLabel, DesktopPaths.pluginsDir.toString())
+                PathRow(strings.cacheLabel, DesktopPaths.cacheDir.toString())
             }
         }
     }

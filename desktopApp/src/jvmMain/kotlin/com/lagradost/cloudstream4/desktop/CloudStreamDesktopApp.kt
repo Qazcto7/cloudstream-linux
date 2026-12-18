@@ -31,6 +31,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowState
 import com.lagradost.cloudstream3.network.DesktopNetwork
 import com.lagradost.cloudstream4.compose.LocalFocusOutlineDefault
 import com.lagradost.cloudstream4.generated.resources.Res
@@ -49,18 +51,28 @@ import com.mihon.presentation.settings.collectAsState
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 
-private enum class DesktopDestination(val label: String, val icon: DrawableResource) {
-    Home("Ana Sayfa", Res.drawable.ic_home),
-    Extensions("Eklentiler", Res.drawable.ic_extensions),
-    Settings("Ayarlar", Res.drawable.ic_settings),
-    About("Hakkında", Res.drawable.ic_info),
+private enum class DesktopDestination(val icon: DrawableResource) {
+    Home(Res.drawable.ic_home),
+    Extensions(Res.drawable.ic_extensions),
+    Settings(Res.drawable.ic_settings),
+    About(Res.drawable.ic_info),
+}
+
+private fun DesktopDestination.label(strings: DesktopStrings): String = when (this) {
+    DesktopDestination.Home -> strings.home
+    DesktopDestination.Extensions -> strings.extensions
+    DesktopDestination.Settings -> strings.settings
+    DesktopDestination.About -> strings.about
 }
 
 @Composable
-fun CloudStreamDesktopApp() {
+fun CloudStreamDesktopApp(windowState: WindowState? = null) {
     val settings = rememberAppSettings()
     val themePreference by settings.ui.theme.collectAsState()
     val primaryColorPreference by settings.ui.primaryColor.collectAsState()
+    val localePreference by settings.general.locale.collectAsState()
+    val language = remember(localePreference) { desktopLanguageFromCode(localePreference) }
+    val strings = remember(language) { desktopStrings(language) }
     val themeMode = remember(themePreference) { perfToMode(themePreference) }
     val primaryColor = remember(primaryColorPreference) { perfToColor(primaryColorPreference) }
 
@@ -75,9 +87,18 @@ fun CloudStreamDesktopApp() {
     val discordShowBrowsing by settings.discord.showBrowsing.collectAsState()
     val discordClientId by settings.discord.clientId.collectAsState()
     val desktopDns by settings.general.desktopDns.collectAsState()
+    val enableNsfw by settings.provider.enableNsfwOnProviders.collectAsState()
+    var nsfwInitialized by remember { mutableStateOf(false) }
 
     LaunchedEffect(extensionsViewModel) {
         extensionsViewModel.onAction(ExtensionsAction.Init)
+    }
+    LaunchedEffect(enableNsfw) {
+        if (nsfwInitialized) {
+            extensionsViewModel.onAction(ExtensionsAction.Init)
+        } else {
+            nsfwInitialized = true
+        }
     }
     LaunchedEffect(desktopDns) {
         DesktopNetwork.install(desktopDns)
@@ -86,34 +107,63 @@ fun CloudStreamDesktopApp() {
         DesktopNetwork.install(settings.general.desktopDns.get())
         pluginManager.loadAllInstalled()
     }
-    LaunchedEffect(discordEnabled, discordShowBrowsing, discordClientId) {
+    LaunchedEffect(discordEnabled, discordShowBrowsing, discordClientId, localePreference) {
         discordRpc.onSettingsChanged()
     }
     DisposableEffect(discordRpc) {
         onDispose { discordRpc.shutdown() }
     }
 
+    var playerFullscreen by remember { mutableStateOf(false) }
+    var previousPlacement by remember { mutableStateOf(WindowPlacement.Floating) }
+    LaunchedEffect(playerFullscreen) {
+        val state = windowState ?: return@LaunchedEffect
+        if (playerFullscreen) {
+            if (state.placement != WindowPlacement.Fullscreen) {
+                previousPlacement = state.placement
+            }
+            state.placement = WindowPlacement.Fullscreen
+        } else if (state.placement == WindowPlacement.Fullscreen) {
+            state.placement = if (previousPlacement == WindowPlacement.Fullscreen) {
+                WindowPlacement.Floating
+            } else {
+                previousPlacement
+            }
+        }
+    }
+
     CloudStreamTheme(mode = themeMode, primaryColor = primaryColor) {
-        CompositionLocalProvider(LocalFocusOutlineDefault provides false) {
+        CompositionLocalProvider(
+            LocalFocusOutlineDefault provides false,
+            LocalDesktopLanguage provides language,
+            LocalDesktopStrings provides strings,
+        ) {
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = MaterialTheme.colorScheme.background,
                 contentColor = MaterialTheme.colorScheme.onBackground,
             ) {
                 var destination by remember { mutableStateOf(DesktopDestination.Home) }
-                LaunchedEffect(destination) {
-                    discordRpc.updateBrowsing(destination.label)
+                LaunchedEffect(destination, language) {
+                    discordRpc.updateBrowsing(destination.label(strings))
                 }
                 Column(modifier = Modifier.fillMaxSize()) {
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         when (destination) {
-                            DesktopDestination.Home -> ProvidersScreen(pluginManager, discordRpc)
+                            DesktopDestination.Home -> ProvidersScreen(
+                                pluginManager = pluginManager,
+                                discordRpc = discordRpc,
+                                fullscreen = playerFullscreen,
+                                onFullscreenChange = { playerFullscreen = it },
+                            )
                             DesktopDestination.Extensions -> ExtensionsScreen(extensionsViewModel, pluginManager)
                             DesktopDestination.Settings -> SettingsScreen(settings)
                             DesktopDestination.About -> AboutScreen()
                         }
                     }
-                    MobileBottomBar(current = destination, onSelect = { destination = it })
+                    if (!playerFullscreen) {
+                        MobileBottomBar(current = destination, onSelect = { destination = it })
+                    }
                 }
             }
         }
@@ -125,6 +175,7 @@ private fun MobileBottomBar(
     current: DesktopDestination,
     onSelect: (DesktopDestination) -> Unit,
 ) {
+    val strings = LocalDesktopStrings.current
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -140,6 +191,7 @@ private fun MobileBottomBar(
         ) {
             DesktopDestination.entries.forEach { destination ->
                 val selected = destination == current
+                val label = destination.label(strings)
                 val contentColor = if (selected) {
                     MaterialTheme.colorScheme.primary
                 } else {
@@ -163,7 +215,7 @@ private fun MobileBottomBar(
                     ) {
                         Icon(
                             painter = painterResource(destination.icon),
-                            contentDescription = destination.label,
+                            contentDescription = label,
                             modifier = Modifier
                                 .padding(horizontal = 18.dp, vertical = 6.dp)
                                 .size(22.dp),
@@ -171,7 +223,7 @@ private fun MobileBottomBar(
                     }
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = destination.label,
+                        text = label,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                         color = contentColor,

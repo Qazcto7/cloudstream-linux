@@ -229,7 +229,8 @@ class DiscordRpcManager(
     private var currentState: Presence = Presence.None
 
     @Volatile
-    private var lastBrowsing: String = "Home"
+    private var lastBrowsing: String =
+        desktopStrings(desktopLanguageFromCode(settings.general.locale.get())).home
 
     @Volatile
     private var shuttingDown = false
@@ -282,8 +283,9 @@ class DiscordRpcManager(
             setState(Presence.None)
             return
         }
+        val strings = desktopStrings(desktopLanguageFromCode(settings.general.locale.get()))
         val next = Presence.Playing(
-            title = title.trim().ifEmpty { "Media" },
+            title = title.trim().ifEmpty { strings.discordMedia },
             episode = episode?.trim()?.takeIf { it.isNotEmpty() },
             positionSec = positionSec.coerceAtLeast(0L),
             durationSec = durationSec.coerceAtLeast(0L),
@@ -394,9 +396,10 @@ class DiscordRpcManager(
     private fun buildActivity(state: Presence): JsonObject? = when (state) {
         Presence.None -> null
         is Presence.Browsing -> buildJsonObject {
+            val strings = desktopStrings(desktopLanguageFromCode(settings.general.locale.get()))
             put("type", 0)
-            put("details", "Browsing ${state.screen}".limit(128))
-            put("state", "CloudStream for Linux")
+            put("details", strings.discordBrowsing(state.screen).limit(128))
+            put("state", strings.discordCloudStreamLinux)
             putJsonObject("timestamps") { put("start", sessionStartSec) }
             putJsonObject("assets") {
                 put("large_image", "logo")
@@ -405,14 +408,15 @@ class DiscordRpcManager(
         }
 
         is Presence.Playing -> buildJsonObject {
+            val strings = desktopStrings(desktopLanguageFromCode(settings.general.locale.get()))
             put("type", 3)
             val title = state.title.limit(128)
             put("details", title)
             val status = when {
-                state.live && state.paused -> "Live (Paused)"
-                state.live -> "Live"
-                state.paused -> "Paused"
-                else -> "Watching on CloudStream"
+                state.live && state.paused -> strings.discordLivePaused
+                state.live -> strings.discordLive
+                state.paused -> strings.discordPaused
+                else -> strings.discordWatching
             }
             val stateText = state.episode?.let { "${it.limit(90)} • $status" } ?: status
             put("state", stateText.limit(128))
@@ -434,7 +438,7 @@ class DiscordRpcManager(
                     put("large_image", poster)
                     put("large_text", title)
                     put("small_image", "logo")
-                    put("small_text", if (state.paused) "Paused" else "CloudStream")
+                    put("small_text", if (state.paused) strings.discordPaused else "CloudStream")
                 } else {
                     put("large_image", "logo")
                     put("large_text", title)

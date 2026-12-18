@@ -50,7 +50,7 @@ class MpvController(
         it.setInt(0, renderWidth)
         it.setInt(4, renderHeight)
     }
-    private val formatMemory = nativeString("bgr0")
+    private val formatMemory = nativeString("rgb0")
     private val strideMemory = Memory(Native.SIZE_T_SIZE.toLong()).also {
         if (Native.SIZE_T_SIZE == 8) it.setLong(0, pixelStride.toLong()) else it.setInt(0, pixelStride)
     }

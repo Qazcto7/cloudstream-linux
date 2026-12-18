@@ -682,7 +682,8 @@ class ExtensionsViewModel2(
              * plugins
              * */
             val includeNSFW =
-                settings.provider.preferredMedia.get().contains(TvType.NSFW.ordinal.toString())
+                settings.provider.enableNsfwOnProviders.get() ||
+                    settings.provider.preferredMedia.get().contains(TvType.NSFW.ordinal.toString())
             val filteredPluginsFetched = if (includeNSFW) {
                 pluginsFetched
             } else {
