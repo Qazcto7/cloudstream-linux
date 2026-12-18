@@ -25,6 +25,7 @@ class DesktopStrings(currentLanguage: DesktopLanguage) {
 
     // Navigation
     val home = t("Ana Sayfa", "Home")
+    val library = t("Kitaplık", "Library")
     val extensions = t("Eklentiler", "Extensions")
     val settings = t("Ayarlar", "Settings")
     val about = t("Hakkında", "About")
@@ -154,6 +155,38 @@ class DesktopStrings(currentLanguage: DesktopLanguage) {
     )
     val fetchingRepository = t("Depo alınıyor…", "Fetching repository…")
     val add = t("Ekle", "Add")
+
+    // Library screen
+    val libraryTitle = t("Kitaplık", "Library")
+    val librarySubtitle = t(
+        "İzleme geçmişi, favoriler ve indirilenler.",
+        "Watch history, favorites and downloads.",
+    )
+    val tabHistory = t("Geçmiş", "History")
+    val tabFavorites = t("Favoriler", "Favorites")
+    val tabDownloads = t("İndirilenler", "Downloads")
+    val noHistory = t("Henüz izleme geçmişi yok.", "No watch history yet.")
+    val noFavorites = t("Henüz favori yok.", "No favorites yet.")
+    val noDownloads = t("Henüz indirme yok.", "No downloads yet.")
+    val clearHistory = t("Geçmişi temizle", "Clear history")
+    val addToFavorites = t("Favorilere ekle", "Add to favorites")
+    val removeFromFavorites = t("Favorilerden çıkar", "Remove from favorites")
+    val download = t("İndir", "Download")
+    val deleteDownload = t("Sil", "Delete")
+    val downloadStarted = t("İndirme başlatıldı", "Download started")
+    val downloadStatusQueued = t("Sırada", "Queued")
+    val downloadStatusDownloading = t("İndiriliyor…", "Downloading…")
+    val downloadStatusCompleted = t("Tamamlandı", "Completed")
+    val downloadStatusFailed = t("Başarısız", "Failed")
+    fun downloadError(error: String): String = when (error) {
+        "Cancelled" -> t("İptal edildi", "Cancelled")
+        "Interrupted" -> t("Kesintiye uğradı", "Interrupted")
+        "File not found" -> t("Dosya bulunamadı", "File not found")
+        "ffmpeg is not installed" -> t("ffmpeg kurulu değil", "ffmpeg is not installed")
+        else -> error
+    }
+    fun historyProgress(position: String, duration: String) =
+        t("Kaldığın yer: $position / $duration", "Progress: $position / $duration")
 
     // Settings screen
     val settingsTitle = t("Ayarlar", "Settings")

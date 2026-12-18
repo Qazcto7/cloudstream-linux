@@ -77,6 +77,7 @@ import com.lagradost.cloudstream3.TvType
 import com.lagradost.cloudstream4.rememberAppSettings
 import com.mihon.presentation.settings.collectAsState as collectPreferenceAsState
 import com.lagradost.cloudstream3.utils.ExtractorLink
+import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.Qualities
 import com.lagradost.cloudstream4.compose.BlackButton
 import com.lagradost.cloudstream4.compose.BlackTextField
@@ -107,9 +108,9 @@ private fun MainAPI.providerKey(): String = "$name|${sourcePlugin ?: mainUrl}"
 @Composable
 fun ProvidersScreen(
     pluginManager: JvmPluginManager,
-    discordRpc: DiscordRpcManager,
-    fullscreen: Boolean = false,
-    onFullscreenChange: (Boolean) -> Unit = {},
+    onPlayRequest: (PlaybackRequest) -> Unit,
+    openRequest: LibraryOpenRequest? = null,
+    onOpenRequestHandled: () -> Unit = {},
 ) {
     val pluginState by pluginManager.state.collectAsState()
     val settings = rememberAppSettings()
@@ -125,61 +126,45 @@ fun ProvidersScreen(
         }
     }
     var selectedKey by remember { mutableStateOf<String?>(null) }
-    var activePlayback by remember { mutableStateOf<PlaybackRequest?>(null) }
+    var pendingOpenUrl by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(providers) {
         if (selectedKey == null || providers.none { it.providerKey() == selectedKey }) {
             selectedKey = providers.firstOrNull()?.providerKey()
         }
     }
+    LaunchedEffect(openRequest, providers) {
+        val request = openRequest ?: return@LaunchedEffect
+        val target = providers.firstOrNull { it.name == request.providerName }
+        if (target != null) {
+            selectedKey = target.providerKey()
+            pendingOpenUrl = request.pageUrl
+            onOpenRequestHandled()
+        } else if (providers.isNotEmpty()) {
+            onOpenRequestHandled()
+        }
+    }
     val selected = providers.firstOrNull { it.providerKey() == selectedKey }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background,
-            contentColor = MaterialTheme.colorScheme.onBackground,
-        ) {
-            if (selected == null) {
-                EmptyProvidersPane(pluginState.failures)
-            } else {
-                key(selected.providerKey()) {
-                    ProviderBrowser(
-                        provider = selected,
-                        providers = providers,
-                        failures = pluginState.failures,
-                        onSelectProvider = { selectedKey = it.providerKey() },
-                        onPlayLink = { link, title, posterUrl, isLive ->
-                            activePlayback = PlaybackRequest(link, title, posterUrl, isLive)
-                        },
-                    )
-                }
-            }
-        }
-
-        val playback = activePlayback
-        if (playback != null) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(Unit) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                awaitPointerEvent().changes.forEach { it.consume() }
-                            }
-                        }
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onBackground,
+    ) {
+        if (selected == null) {
+            EmptyProvidersPane(pluginState.failures)
+        } else {
+            key(selected.providerKey()) {
+                ProviderBrowser(
+                    provider = selected,
+                    providers = providers,
+                    failures = pluginState.failures,
+                    onSelectProvider = {
+                        pendingOpenUrl = null
+                        selectedKey = it.providerKey()
                     },
-                color = MaterialTheme.colorScheme.background,
-                contentColor = MaterialTheme.colorScheme.onBackground,
-            ) {
-                EmbeddedPlayerScreen(
-                    request = playback,
-                    discordRpc = discordRpc,
-                    onClose = {
-                        onFullscreenChange(false)
-                        activePlayback = null
-                    },
-                    fullscreen = fullscreen,
-                    onToggleFullscreen = { onFullscreenChange(!fullscreen) },
+                    onPlayRequest = onPlayRequest,
+                    openPageUrl = pendingOpenUrl,
+                    onOpenPageConsumed = { pendingOpenUrl = null },
                 )
             }
         }
@@ -246,7 +231,9 @@ private fun ProviderBrowser(
     providers: List<MainAPI>,
     failures: List<PluginLoadFailure>,
     onSelectProvider: (MainAPI) -> Unit,
-    onPlayLink: (ExtractorLink, String, String?, Boolean) -> Unit,
+    onPlayRequest: (PlaybackRequest) -> Unit,
+    openPageUrl: String? = null,
+    onOpenPageConsumed: () -> Unit = {},
 ) {
     val strings = LocalDesktopStrings.current
     val scope = rememberCoroutineScope()
@@ -262,6 +249,7 @@ private fun ProviderBrowser(
     var error by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var providerMenuOpen by remember { mutableStateOf(false) }
+    var skipNextHomeLoad by remember(provider) { mutableStateOf(false) }
 
     fun loadHome() {
         if (!hasHome) return
@@ -338,8 +326,30 @@ private fun ProviderBrowser(
         }
     }
 
-    LaunchedEffect(provider) {
-        if (hasHome) loadHome()
+    LaunchedEffect(provider, openPageUrl) {
+        val url = openPageUrl
+        if (url != null) {
+            skipNextHomeLoad = true
+            loading = strings.loading
+            error = null
+            runCatching {
+                withTimeoutMessage(90_000, strings) { provider.load(url) }
+            }.onSuccess { response ->
+                loading = null
+                if (response == null) {
+                    error = strings.detailsUnavailable
+                } else {
+                    backStack.clear()
+                    pane = ProviderPane.Detail(response)
+                }
+            }.onFailure { t ->
+                loading = null
+                error = t.readableMessage()
+            }
+            onOpenPageConsumed()
+        } else if (hasHome && !skipNextHomeLoad && homeSections == null) {
+            loadHome()
+        }
     }
 
     fun runSearch(rawQuery: String) {
@@ -386,6 +396,10 @@ private fun ProviderBrowser(
     fun goBack() {
         pane = backStack.removeLastOrNull() ?: ProviderPane.Home
         error = null
+        if (pane is ProviderPane.Home && homeSections == null && hasHome) {
+            skipNextHomeLoad = false
+            loadHome()
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -554,7 +568,7 @@ private fun ProviderBrowser(
                             provider = provider,
                             scope = scope,
                             autoPlay = current.autoPlay,
-                            onPlayLink = onPlayLink,
+                            onPlayRequest = onPlayRequest,
                         )
                     }
                 }
@@ -979,7 +993,7 @@ private fun DetailPane(
     provider: MainAPI,
     scope: CoroutineScope,
     autoPlay: Boolean,
-    onPlayLink: (ExtractorLink, String, String?, Boolean) -> Unit,
+    onPlayRequest: (PlaybackRequest) -> Unit,
 ) {
     val strings = LocalDesktopStrings.current
     var resolving by remember { mutableStateOf<String?>(null) }
@@ -992,6 +1006,9 @@ private fun DetailPane(
     val entries = remember(response, strings.language) { response.playableEntries(strings) }
     val posterUrl = response.posterUrl ?: response.backgroundPosterUrl
     val isLive = response is LiveStreamLoadResponse
+    val libraryState by LibraryStore.state.collectAsState()
+    val favoriteId = LibraryStore.favoriteId(provider.name, response.url)
+    val isFavorite = libraryState.favorites.any { it.id == favoriteId }
 
     fun resolve(entry: PlayableEntry) {
         if (resolving != null) return
@@ -1037,11 +1054,17 @@ private fun DetailPane(
     LaunchedEffect(autoPlay, links) {
         if (autoPlay && !autoPlayed && links.isNotEmpty()) {
             autoPlayed = true
-            onPlayLink(
-                links.first(),
-                listOfNotNull(response.name, activeLabel).joinToString(" · "),
-                posterUrl,
-                isLive,
+            onPlayRequest(
+                PlaybackRequest(
+                    link = links.first(),
+                    title = listOfNotNull(response.name, activeLabel).joinToString(" · "),
+                    posterUrl = posterUrl,
+                    isLive = isLive,
+                    providerName = provider.name,
+                    pageUrl = response.url,
+                    posterHeaders = response.posterHeaders.orEmpty(),
+                    episodeLabel = activeLabel,
+                )
             )
         }
     }
@@ -1116,6 +1139,28 @@ private fun DetailPane(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 20.dp),
                     )
+                }
+            }
+            item(key = "favorite-action") {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val onToggleFavorite: () -> Unit = {
+                        LibraryStore.toggleFavorite(
+                            providerName = provider.name,
+                            pageUrl = response.url,
+                            title = response.name,
+                            posterUrl = posterUrl,
+                            posterHeaders = response.posterHeaders.orEmpty(),
+                        )
+                        Unit
+                    }
+                    if (isFavorite) {
+                        BlackButton(text = strings.removeFromFavorites, onClick = onToggleFavorite)
+                    } else {
+                        WhiteButton(text = strings.addToFavorites, onClick = onToggleFavorite)
+                    }
                 }
             }
             item {
@@ -1252,11 +1297,17 @@ private fun DetailPane(
                                 LinkCard(
                                     link = link,
                                     onPlayInApp = {
-                                        onPlayLink(
-                                            link,
-                                            listOfNotNull(response.name, activeLabel).joinToString(" · "),
-                                            posterUrl,
-                                            isLive,
+                                        onPlayRequest(
+                                            PlaybackRequest(
+                                                link = link,
+                                                title = listOfNotNull(response.name, activeLabel).joinToString(" · "),
+                                                posterUrl = posterUrl,
+                                                isLive = isLive,
+                                                providerName = provider.name,
+                                                pageUrl = response.url,
+                                                posterHeaders = response.posterHeaders.orEmpty(),
+                                                episodeLabel = activeLabel,
+                                            )
                                         )
                                     },
                                     onPlay = {
@@ -1279,6 +1330,15 @@ private fun DetailPane(
                                         }.onFailure { t ->
                                             playerMessage = strings.browserOpenFailed(t.readableMessage())
                                         }
+                                    },
+                                    onDownload = {
+                                        DownloadManager.startDownload(
+                                            title = listOfNotNull(response.name, activeLabel).joinToString(" · "),
+                                            providerName = provider.name,
+                                            posterUrl = posterUrl,
+                                            link = link,
+                                        )
+                                        playerMessage = strings.downloadStarted
                                     },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
@@ -1306,6 +1366,7 @@ private fun LinkCard(
     onPlay: () -> Unit,
     onCopy: () -> Unit,
     onOpen: () -> Unit,
+    onDownload: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalDesktopStrings.current
@@ -1352,6 +1413,12 @@ private fun LinkCard(
                     WhiteButton(text = strings.playWithMpv, onClick = onPlay)
                 } else if (ExternalPlayer.vlcPath != null) {
                     WhiteButton(text = strings.playWithVlc, onClick = onPlay)
+                }
+                val canDownload = link.type == ExtractorLinkType.VIDEO ||
+                    link.type == ExtractorLinkType.M3U8 ||
+                    link.url.substringBefore('?').endsWith(".m3u8", ignoreCase = true)
+                if (canDownload) {
+                    BlackButton(text = strings.download, onClick = onDownload)
                 }
                 BlackButton(text = strings.copy, onClick = onCopy)
                 BlackButton(text = strings.open, onClick = onOpen)

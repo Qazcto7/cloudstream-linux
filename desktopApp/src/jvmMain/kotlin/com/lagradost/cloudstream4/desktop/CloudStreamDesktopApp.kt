@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.WindowPlacement
@@ -40,6 +41,7 @@ import com.lagradost.cloudstream4.generated.resources.default_icon
 import com.lagradost.cloudstream4.generated.resources.ic_extensions
 import com.lagradost.cloudstream4.generated.resources.ic_home
 import com.lagradost.cloudstream4.generated.resources.ic_info
+import com.lagradost.cloudstream4.generated.resources.ic_library
 import com.lagradost.cloudstream4.generated.resources.ic_settings
 import com.lagradost.cloudstream4.rememberAppSettings
 import com.lagradost.cloudstream4.theme.CloudStreamTheme
@@ -53,6 +55,7 @@ import org.jetbrains.compose.resources.painterResource
 
 private enum class DesktopDestination(val icon: DrawableResource) {
     Home(Res.drawable.ic_home),
+    Library(Res.drawable.ic_library),
     Extensions(Res.drawable.ic_extensions),
     Settings(Res.drawable.ic_settings),
     About(Res.drawable.ic_info),
@@ -60,6 +63,7 @@ private enum class DesktopDestination(val icon: DrawableResource) {
 
 private fun DesktopDestination.label(strings: DesktopStrings): String = when (this) {
     DesktopDestination.Home -> strings.home
+    DesktopDestination.Library -> strings.library
     DesktopDestination.Extensions -> strings.extensions
     DesktopDestination.Settings -> strings.settings
     DesktopDestination.About -> strings.about
@@ -115,6 +119,8 @@ fun CloudStreamDesktopApp(windowState: WindowState? = null) {
     }
 
     var playerFullscreen by remember { mutableStateOf(false) }
+    var activePlayback by remember { mutableStateOf<PlaybackRequest?>(null) }
+    var pendingOpenRequest by remember { mutableStateOf<LibraryOpenRequest?>(null) }
     var previousPlacement by remember { mutableStateOf(WindowPlacement.Floating) }
     LaunchedEffect(playerFullscreen) {
         val state = windowState ?: return@LaunchedEffect
@@ -152,13 +158,50 @@ fun CloudStreamDesktopApp(windowState: WindowState? = null) {
                         when (destination) {
                             DesktopDestination.Home -> ProvidersScreen(
                                 pluginManager = pluginManager,
-                                discordRpc = discordRpc,
-                                fullscreen = playerFullscreen,
-                                onFullscreenChange = { playerFullscreen = it },
+                                onPlayRequest = { activePlayback = it },
+                                openRequest = pendingOpenRequest,
+                                onOpenRequestHandled = { pendingOpenRequest = null },
+                            )
+                            DesktopDestination.Library -> LibraryScreen(
+                                onPlayRequest = { activePlayback = it },
+                                onOpenItem = { providerName, pageUrl ->
+                                    pendingOpenRequest = LibraryOpenRequest(
+                                        providerName = providerName,
+                                        pageUrl = pageUrl,
+                                    )
+                                    destination = DesktopDestination.Home
+                                },
                             )
                             DesktopDestination.Extensions -> ExtensionsScreen(extensionsViewModel, pluginManager)
                             DesktopDestination.Settings -> SettingsScreen(settings)
                             DesktopDestination.About -> AboutScreen()
+                        }
+                        val playback = activePlayback
+                        if (playback != null) {
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .pointerInput(Unit) {
+                                        awaitPointerEventScope {
+                                            while (true) {
+                                                awaitPointerEvent().changes.forEach { it.consume() }
+                                            }
+                                        }
+                                    },
+                                color = MaterialTheme.colorScheme.background,
+                                contentColor = MaterialTheme.colorScheme.onBackground,
+                            ) {
+                                EmbeddedPlayerScreen(
+                                    request = playback,
+                                    discordRpc = discordRpc,
+                                    onClose = {
+                                        playerFullscreen = false
+                                        activePlayback = null
+                                    },
+                                    fullscreen = playerFullscreen,
+                                    onToggleFullscreen = { playerFullscreen = !playerFullscreen },
+                                )
+                            }
                         }
                     }
                     if (!playerFullscreen) {

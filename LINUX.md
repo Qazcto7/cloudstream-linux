@@ -38,6 +38,13 @@ Working:
   providers includes 18+ plugins/providers (for example the `Cs-GizliKeyif` repo)
 - **Correct video colors**: libmpv frames are rendered with RGB0 (RGBX) ordering
   matching Skia's `RGB_888X` format
+- **Library**: new Library tab with watch history, favorites and downloads.
+  History records playback title/provider/episode/progress and reopens the
+  provider detail page; favorites can be toggled from any detail page;
+  resolved links can be downloaded from the stream picker (direct HTTP or
+  ffmpeg for HLS) with progress, cancel/delete and local playback from the
+  Downloads tab. Data lives under `~/.local/share/cloudstream/library.json`
+  and `~/.local/share/cloudstream/downloads/`.
 - **Discord Rich Presence**: optional RPC activity over Discord's Unix IPC socket
   ("Browsing …" while navigating, movie/episode title, pause state, progress and
   poster while playing); configure/toggle in Settings → Discord (default app ID

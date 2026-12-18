@@ -16,4 +16,7 @@ object DesktopPaths {
 
     val repositoriesFile: Path get() = configDir.resolve("repositories.json")
     val pluginsDir: Path get() = dataDir.resolve("extensions")
+    val libraryFile: Path get() = dataDir.resolve("library.json")
+    val downloadsDir: Path get() = dataDir.resolve("downloads")
+    val downloadsFile: Path get() = downloadsDir.resolve("downloads.json")
 }

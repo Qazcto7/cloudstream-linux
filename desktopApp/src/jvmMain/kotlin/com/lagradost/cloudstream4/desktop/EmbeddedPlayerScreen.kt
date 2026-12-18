@@ -30,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +61,10 @@ data class PlaybackRequest(
     val title: String,
     val posterUrl: String? = null,
     val isLive: Boolean = false,
+    val providerName: String? = null,
+    val pageUrl: String? = null,
+    val posterHeaders: Map<String, String> = emptyMap(),
+    val episodeLabel: String? = null,
 )
 
 @Composable
@@ -86,6 +91,8 @@ fun EmbeddedPlayerScreen(
     var externalMessage by remember { mutableStateOf<String?>(null) }
     var controlsVisible by remember { mutableStateOf(true) }
     var interactionTick by remember { mutableStateOf(0) }
+    val latestPosition by rememberUpdatedState(position)
+    val latestDuration by rememberUpdatedState(duration)
 
     DisposableEffect(request.link.url) {
         playbackError = null
@@ -104,6 +111,9 @@ fun EmbeddedPlayerScreen(
             controllerError = error.readableMessage()
         }
         onDispose {
+            if (request.pageUrl != null) {
+                LibraryStore.recordPlayback(request, latestPosition.toLong(), latestDuration.toLong())
+            }
             controller?.release()
             controller = null
             discordRpc.stopPlaying()
@@ -112,6 +122,10 @@ fun EmbeddedPlayerScreen(
 
     LaunchedEffect(controller) {
         val active = controller ?: return@LaunchedEffect
+        if (request.pageUrl != null) {
+            LibraryStore.recordPlayback(request, 0, 0)
+        }
+        var lastHistorySave = System.currentTimeMillis()
         discordRpc.updatePlaying(
             title = request.title,
             positionSec = 0,
@@ -131,6 +145,14 @@ fun EmbeddedPlayerScreen(
                 ended = snapshot.eof
                 if (!seeking && snapshot.volume.isFinite()) {
                     volume = snapshot.volume
+                }
+                if (request.pageUrl != null && System.currentTimeMillis() - lastHistorySave >= 2_000L) {
+                    LibraryStore.recordPlayback(
+                        request,
+                        snapshot.position.toLong(),
+                        snapshot.duration.toLong(),
+                    )
+                    lastHistorySave = System.currentTimeMillis()
                 }
                 discordRpc.updatePlaying(
                     title = request.title,
