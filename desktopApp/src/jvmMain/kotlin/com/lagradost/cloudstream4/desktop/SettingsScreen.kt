@@ -20,6 +20,17 @@ import com.mihon.presentation.settings.Preference
 import com.mihon.presentation.settings.PreferenceScreen
 import kotlinx.collections.immutable.persistentListOf
 
+private val desktopDnsPreferenceEntries: Map<Int, String> = linkedMapOf(
+    0 to "System",
+    2 to "Cloudflare",
+    1 to "Google",
+    4 to "AdGuard",
+    5 to "DNS.WATCH",
+    6 to "Quad9",
+    7 to "DNS.SB",
+    8 to "Canadian Shield",
+)
+
 @Composable
 fun SettingsScreen(settings: AppSettings) {
     val items: List<Preference> = persistentListOf(
@@ -55,6 +66,17 @@ fun SettingsScreen(settings: AppSettings) {
                     preference = settings.general.jsdelivrProxy,
                     title = "Use jsDelivr proxy",
                     subtitle = "Fetch GitHub-hosted manifests through cdn.jsdelivr.net",
+                ),
+            ),
+        ),
+        Preference.PreferenceGroup(
+            title = "Network",
+            preferenceItems = persistentListOf(
+                Preference.PreferenceItem.ListPreference(
+                    preference = settings.general.desktopDns,
+                    entries = desktopDnsPreferenceEntries,
+                    title = "DNS over HTTPS",
+                    subtitle = "Bypass ISP DNS blocks (Cloudflare is recommended)",
                 ),
             ),
         ),

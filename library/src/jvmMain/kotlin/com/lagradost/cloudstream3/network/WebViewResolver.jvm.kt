@@ -1,14 +1,21 @@
 package com.lagradost.cloudstream3.network
 
+import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.mvvm.debugException
 import com.lagradost.cloudstream3.mvvm.logError
 import com.lagradost.nicehttp.requestCreator
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.Response
 
 /**
- * When used as Interceptor additionalUrls cannot be returned, use WebViewResolver(...).resolveUsingWebView(...)
+ * Desktop fallback for the Android WebView-based request resolver. There is no
+ * WebView on the JVM, so this performs the request directly and scans the final
+ * URL/response body for matches of `interceptUrl`/`additionalUrls`. This covers
+ * simple redirect/iframe/player-page cases and degrades to an empty result when
+ * a page needs JavaScript execution.
  * @param interceptUrl will stop the WebView when reaching this url.
  * @param additionalUrls this will make resolveUsingWebView also return all other requests matching the list of Regex.
  * @param userAgent if null then will use the default user agent
@@ -16,7 +23,7 @@ import okhttp3.Response
  * @param script pass custom js to execute
  * @param scriptCallback will be called with the result from custom js
  * @param timeout close webview after timeout
- * */
+ */
 actual class WebViewResolver actual constructor(
     interceptUrl: Regex,
     additionalUrls: List<Regex>,
@@ -24,9 +31,14 @@ actual class WebViewResolver actual constructor(
     useOkhttp: Boolean,
     script: String?,
     scriptCallback: ((String) -> Unit)?,
-    timeout: Long
-) :
-    Interceptor {
+    timeout: Long,
+) : Interceptor {
+    private val interceptRegex: Regex = interceptUrl
+    private val extraRegexes: List<Regex> = additionalUrls
+    private val configuredUserAgent: String? = userAgent
+    private val scriptText: String? = script
+    private val scriptCallbackFn: ((String) -> Unit)? = scriptCallback
+    private val timeoutMs: Long = timeout
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
@@ -51,24 +63,72 @@ actual class WebViewResolver actual constructor(
         referer: String?,
         headers: Map<String, String>,
         method: String,
-        requestCallBack: (Request) -> Boolean
+        requestCallBack: (Request) -> Boolean,
     ): Pair<Request?, List<Request>> {
         return try {
             resolveUsingWebView(
                 requestCreator(method, url, referer = referer, headers = headers), requestCallBack
             )
-        } catch (e: java.lang.IllegalArgumentException) {
+        } catch (e: IllegalArgumentException) {
             logError(e)
             debugException { "ILLEGAL URL IN resolveUsingWebView!" }
-            return null to emptyList()
+            null to emptyList()
         }
     }
 
     actual suspend fun resolveUsingWebView(
         request: Request,
-        requestCallBack: (Request) -> Boolean
-    ): Pair<Request?, List<Request>> {
-        TODO("Not yet implemented")
+        requestCallBack: (Request) -> Boolean,
+    ): Pair<Request?, List<Request>> = withContext(Dispatchers.IO) {
+        var target: Request? = null
+        val extras = mutableListOf<Request>()
+        runCatching {
+            val finalHeaders = request.headers.toMap().toMutableMap()
+            configuredUserAgent?.takeIf { it.isNotBlank() }?.let { agent ->
+                finalHeaders.putIfAbsent("User-Agent", agent)
+            }
+            var currentRequest = request.newBuilder().apply {
+                finalHeaders.forEach { (key, value) -> header(key, value) }
+            }.build()
+            if (scriptText != null && scriptCallbackFn != null) {
+                scriptCallbackFn.invoke("")
+            }
+            val response = app.baseClient.newCall(currentRequest).execute()
+            response.use { resp ->
+                val finalUrl = resp.request.url.toString()
+                val body = runCatching { resp.body.string() }.getOrElse { "" }
+                val candidateUrls = buildList {
+                    add(finalUrl)
+                    interceptRegex.findAll(body).forEach { match ->
+                        val value = match.groupValues.drop(1).firstOrNull { it.startsWith("http") }
+                            ?: match.value.takeIf { it.startsWith("http") }
+                        if (value != null) add(value)
+                    }
+                }
+                for (candidate in candidateUrls) {
+                    val matchedRequest = currentRequest.newBuilder().url(candidate).build()
+                    if (interceptRegex.matches(candidate) || interceptRegex.containsMatchIn(candidate)) {
+                        if (target == null) {
+                            target = matchedRequest
+                            if (requestCallBack(matchedRequest)) break
+                        }
+                    }
+                }
+                for (regex in extraRegexes) {
+                    regex.findAll(body).forEach { match ->
+                        val value = match.groupValues.drop(1).firstOrNull { it.startsWith("http") }
+                            ?: match.value.takeIf { it.startsWith("http") }
+                        if (value != null) {
+                            val extra = currentRequest.newBuilder().url(value).build()
+                            extras.add(extra)
+                            requestCallBack(extra)
+                        }
+                    }
+                }
+            }
+        }.onFailure {
+            logError(it)
+        }
+        target to extras
     }
 }
-

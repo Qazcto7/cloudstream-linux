@@ -12,8 +12,14 @@ Working:
 - Live theme and primary color switching (all shared CloudStream themes/colors)
 - Extensions screen backed by the shared `ExtensionsViewModel2` state machine
 - Repository management: add, reload, remove, per-repository plugin lists
-- Built-in prebuilt repository: `Qazcto7/cloudstream-repo` is available in
-  Extensions out of the box (alongside any user-added repositories)
+- Built-in prebuilt repositories: `Qazcto7/cloudstream-repo` and
+  `Kraptor'un CloudStream Reposu | @kraptor123` (`Qazcto7/cs-kraptor`) are
+  available in Extensions out of the box
+- **DNS over HTTPS**: selectable in Settings → Network (Cloudflare by default)
+  to bypass ISP DNS blocks; legacy Kraptor/aytzey domain-list URLs are rewritten
+  to `Qazcto7/cs-kraptor`'s maintained domain list
+- Plugin state persists under `~/.local/share/cloudstream/shared_prefs` via a
+  disk-backed Android `SharedPreferences` implementation
 - Plugin downloads with progress, SHA-256/SHA-512/MD5 checksum verification and
   atomic file replacement
 - **JVM plugin runtime**: `.cs3` packages (`manifest.json` + `classes*.dex`) are
@@ -36,16 +42,22 @@ Working:
 - **Android compatibility layer**: stubs for `android.content.Context`,
   `SharedPreferences`, `Resources`, `android.util.Log`, `Base64`, `android.net.Uri`,
   `android.text.Html/TextUtils`, `Build`, `Environment`, `Looper`/`Handler`,
-  `Toast`, `CookieManager` and the Android `Plugin` base class, so extensions that
-  extend `Plugin` or touch common Android helpers load on the JVM
+  `Toast`, `CookieManager`, Android widgets/views/dialogs, `CommonActivity`,
+  `CloudStreamApp`/`DataStore`/`Event`, `DdosGuardKiller`, `FuzzySearch` and the
+  Android `Plugin` base class, so extensions that extend `Plugin` or touch common
+  Android helpers load on the JVM; DEX translation falls back to computed stack
+  map frames when a plugin needs them, and `WebViewResolver` has an HTTP fallback
+  for simple redirect/iframe cases
 - XDG-aware paths (config / data / cache)
 - `.deb` packaging (`packageDeb`) and app image (`createDistributable`)
 
 Not implemented yet:
 
-- Full Android framework emulation (WebView-backed resolvers, bundled extension
-  resources/`getString`, Android UI classes) — unsupported calls fail at runtime and
-  are reported under "Plugin errors" when they happen during load
+- Full Android framework emulation (WebView JavaScript challenges such as
+  Cloudflare, bundled extension resources/`getString`, Android UI classes) —
+  unsupported calls fail at runtime and are reported under "Plugin errors" when
+  they happen during load; Cloudflare-protected providers may still refuse
+  playback without a WebView
 - Downloading/offline media and sync providers
 - Android-style shortcode resolution (`!name`, `cutt.ly`) for repository URLs
 

@@ -43,11 +43,22 @@ open class Context {
     open fun getExternalCacheDir(): File? =
         DesktopPaths.cacheDir.resolve("external").toFile().apply { mkdirs() }
 
-    open fun getSharedPreferences(name: String?, mode: Int): SharedPreferences =
-        InMemorySharedPreferences()
+    open fun getSharedPreferences(name: String?, mode: Int): SharedPreferences {
+        val safeName = (name?.takeIf { it.isNotBlank() } ?: "default")
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val file = DesktopPaths.dataDir.resolve("shared_prefs").resolve("$safeName.properties")
+        return PersistentSharedPreferences.forFile(file.toFile())
+    }
 
     open fun getSystemService(name: String?): Any? = null
 
     open fun getString(id: Int): String =
         throw Resources.NotFoundException("String resources are not available on the Linux desktop runtime")
+
+    open fun startActivity(intent: Intent?) = Unit
+    open fun startActivity(intent: Intent?, options: Any?) = Unit
+
+    companion object {
+        const val MODE_PRIVATE = 0
+    }
 }

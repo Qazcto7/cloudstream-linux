@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.lagradost.cloudstream3.network.DesktopNetwork
 import com.lagradost.cloudstream4.compose.LocalFocusOutlineDefault
 import com.lagradost.cloudstream4.generated.resources.Res
 import com.lagradost.cloudstream4.generated.resources.default_icon
@@ -73,11 +74,16 @@ fun CloudStreamDesktopApp() {
     val discordEnabled by settings.discord.enabled.collectAsState()
     val discordShowBrowsing by settings.discord.showBrowsing.collectAsState()
     val discordClientId by settings.discord.clientId.collectAsState()
+    val desktopDns by settings.general.desktopDns.collectAsState()
 
     LaunchedEffect(extensionsViewModel) {
         extensionsViewModel.onAction(ExtensionsAction.Init)
     }
+    LaunchedEffect(desktopDns) {
+        DesktopNetwork.install(desktopDns)
+    }
     LaunchedEffect(pluginManager) {
+        DesktopNetwork.install(settings.general.desktopDns.get())
         pluginManager.loadAllInstalled()
     }
     LaunchedEffect(discordEnabled, discordShowBrowsing, discordClientId) {

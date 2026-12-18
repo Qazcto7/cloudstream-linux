@@ -226,6 +226,9 @@ class GeneralPreferences(preferences: PreferenceStore) {
     /** Please note that it used R.array.dns_pref before, this was a bug and caused this setting to be language sensitive **/
     val dns = preferences.getInt("dns_key", 0)
 
+    /** Desktop-only DNS-over-HTTPS choice; defaults to Cloudflare to bypass ISP DNS blocks. */
+    val desktopDns = preferences.getInt("desktop_dns_key", 2)
+
     /** Very weird setKey based usage, just having this setting might not do it */
     val jsdelivrProxy = preferences.getBoolean("jsdelivr_proxy_key", false)
 

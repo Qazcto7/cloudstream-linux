@@ -7,6 +7,8 @@ import com.googlecode.d2j.reader.MultiDexFileReader
 import android.content.Context
 import android.content.res.Resources
 import com.lagradost.cloudstream3.APIHolder
+import com.lagradost.cloudstream3.network.DesktopNetwork
+import com.lagradost.cloudstream3.network.desktopDnsMode
 import com.lagradost.cloudstream3.plugins.BasePlugin
 import com.lagradost.cloudstream3.plugins.Plugin as CloudStreamPlugin
 import com.lagradost.cloudstream3.utils.extractorApis
@@ -71,6 +73,8 @@ class JvmPluginManager(
     init {
         // Extensions using Kraptor's WebViewKernel download a Chromium bundle when this is unset.
         System.setProperty("kraptor.webview.kernel", "desktop")
+        // Make plugin loads that fetch domain lists use the configured DoH client even in headless runs.
+        DesktopNetwork.install(desktopDnsMode)
     }
 
     private val json = Json {
@@ -194,7 +198,33 @@ class JvmPluginManager(
 
         val pluginClassName = manifest.pluginClassName?.takeIf { it.isNotBlank() }
             ?: throw IOException("manifest.json has no pluginClassName")
-        val jar = translateDexToJar(dexBytes)
+        return try {
+            loadPluginWithJar(file, manifest, dexBytes, modifiedAt, size, pluginClassName, computeFrames = false)
+        } catch (first: Throwable) {
+            val stackMapIssue = first is VerifyError ||
+                first is ClassFormatError ||
+                first.message?.contains("stackmap", ignoreCase = true) == true ||
+                first.message?.contains("stack frame", ignoreCase = true) == true
+            if (!stackMapIssue) throw first
+            try {
+                loadPluginWithJar(file, manifest, dexBytes, modifiedAt, size, pluginClassName, computeFrames = true)
+            } catch (second: Throwable) {
+                second.addSuppressed(first)
+                throw second
+            }
+        }
+    }
+
+    private fun loadPluginWithJar(
+        file: Path,
+        manifest: PluginManifest,
+        dexBytes: List<ByteArray>,
+        modifiedAt: Long,
+        size: Long,
+        pluginClassName: String,
+        computeFrames: Boolean,
+    ): LoadedPlugin {
+        val jar = translateDexToJar(dexBytes, computeFrames)
         val classLoader = URLClassLoader(
             arrayOf(jar.toUri().toURL()),
             BasePlugin::class.java.classLoader,
@@ -238,10 +268,11 @@ class JvmPluginManager(
         }
     }
 
-    private fun translateDexToJar(dexBytes: List<ByteArray>): Path {
+    private fun translateDexToJar(dexBytes: List<ByteArray>, computeFrames: Boolean): Path {
         val digest = MessageDigest.getInstance("SHA-256")
         dexBytes.forEach { digest.update(it) }
-        val cacheKey = digest.digest().joinToString("") { "%02x".format(it) } + "-v2"
+        val cacheKey = digest.digest().joinToString("") { "%02x".format(it) } +
+            if (computeFrames) "-v4-frames" else "-v4"
         Files.createDirectories(jarCacheDir)
         val target = jarCacheDir.resolve("$cacheKey.jar")
         if (Files.isRegularFile(target) && Files.size(target) > 0L) {
@@ -256,20 +287,26 @@ class JvmPluginManager(
         }
         val temp = Files.createTempFile(jarCacheDir, "plugin-", ".jar.tmp")
         try {
-            Dex2jar.from(reader).dontSanitizeNames(true).to(temp)
-            try {
-                Files.move(
-                    temp,
-                    target,
-                    StandardCopyOption.REPLACE_EXISTING,
-                    StandardCopyOption.ATOMIC_MOVE,
-                )
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING)
-            }
+            val dex2jar = Dex2jar.from(reader).dontSanitizeNames(true)
+            if (computeFrames) dex2jar.computeFrames(true)
+            dex2jar.to(temp)
+            return moveTranslatedJar(temp, target)
         } catch (t: Throwable) {
             Files.deleteIfExists(temp)
             throw t
+        }
+    }
+
+    private fun moveTranslatedJar(temp: Path, target: Path): Path {
+        try {
+            Files.move(
+                temp,
+                target,
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE,
+            )
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING)
         }
         return target
     }

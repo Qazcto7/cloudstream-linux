@@ -16,6 +16,7 @@ open class Intent {
     private var data: android.net.Uri? = null
     private var packageName: String? = null
     private var component: ComponentName? = null
+    private val extras = LinkedHashMap<String, Any?>()
 
     constructor()
     constructor(action: String?) { this.action = action }
@@ -33,4 +34,20 @@ open class Intent {
     fun setComponent(component: ComponentName?) { this.component = component }
     fun getComponent(): ComponentName? = component
     fun addFlags(flags: Int): Intent = this
+    fun setFlags(flags: Int): Intent = this
+    fun putExtra(name: String, value: String?): Intent { extras[name] = value; return this }
+    fun putExtra(name: String, value: Boolean): Intent { extras[name] = value; return this }
+    fun putExtra(name: String, value: Int): Intent { extras[name] = value; return this }
+    fun putExtra(name: String, value: Long): Intent { extras[name] = value; return this }
+    fun getStringExtra(name: String): String? = extras[name] as? String
+    fun getBooleanExtra(name: String, defaultValue: Boolean): Boolean =
+        (extras[name] as? Boolean) ?: defaultValue
+    fun getIntExtra(name: String, defaultValue: Int): Int =
+        (extras[name] as? Int) ?: defaultValue
+
+    companion object {
+        const val ACTION_VIEW = "android.intent.action.VIEW"
+        const val FLAG_ACTIVITY_NEW_TASK = 0x10000000
+        const val FLAG_ACTIVITY_CLEAR_TOP = 0x04000000
+    }
 }

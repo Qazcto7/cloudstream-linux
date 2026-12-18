@@ -393,6 +393,12 @@ class JvmRepositoryManager(
                 url = "https://raw.githubusercontent.com/Qazcto7/cloudstream-repo/main/repo.json",
                 description = "Cloudstream için 20 Türkçe film ve dizi kaynağı",
             ),
+            RepositoryInfo(
+                iconUrl = "https://raw.githubusercontent.com/Qazcto7/cs-kraptor/refs/heads/master/.github/icons/logo/kraptorfavicon.png",
+                name = "Kraptor'un CloudStream Reposu | @kraptor123",
+                url = "https://raw.githubusercontent.com/Qazcto7/cs-kraptor/refs/heads/master/repo.json",
+                description = "Kraptor eklenti arşivi — Türkçe film, dizi ve anime kaynakları",
+            ),
         )
     }
 }
@@ -406,7 +412,7 @@ private val GITHUB_REPO_REGEX =
 
 /** Old repository manifests that moved to a maintained fork. Keys are lowercase substrings. */
 private val LEGACY_REPOSITORY_REDIRECTS: List<Pair<String, String>> = listOf(
-    "kraptor123/cs-kraptor" to "https://raw.githubusercontent.com/aytzey/cs-kraptor/refs/heads/master/repo.json",
+    "kraptor123/cs-kraptor" to "https://raw.githubusercontent.com/Qazcto7/cs-kraptor/refs/heads/master/repo.json",
 )
 
 /**

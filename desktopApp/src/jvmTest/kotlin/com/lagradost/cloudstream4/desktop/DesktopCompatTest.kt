@@ -7,6 +7,7 @@ import android.os.Looper
 import android.text.Html
 import android.text.TextUtils
 import android.util.Base64
+import com.lagradost.cloudstream3.network.rewriteLegacyDomainListUrl
 import com.lagradost.cloudstream3.plugins.Plugin
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -116,17 +117,83 @@ class DesktopCompatTest {
             normalizeRepositoryUrl("https://github.com/owner/repo/tree/dev"),
         )
         assertEquals(
-            "https://raw.githubusercontent.com/aytzey/cs-kraptor/refs/heads/master/repo.json",
+            "https://raw.githubusercontent.com/Qazcto7/cs-kraptor/refs/heads/master/repo.json",
             normalizeRepositoryUrl(
                 "https://raw.githubusercontent.com/Kraptor123/cs-kraptor/refs/heads/master/repo.json"
             ),
         )
         assertEquals(
-            "https://raw.githubusercontent.com/aytzey/cs-kraptor/refs/heads/master/repo.json",
+            "https://raw.githubusercontent.com/Qazcto7/cs-kraptor/refs/heads/master/repo.json",
             normalizeRepositoryUrl("cloudstreamrepo://raw.githubusercontent.com/Kraptor123/cs-kraptor/master/repo.json"),
         )
         assertNull(normalizeRepositoryUrl("   "))
         assertNull(normalizeRepositoryUrl("ftp://example.com/repo.json"))
+    }
+
+    @Test
+    fun prebuiltRepositoriesIncludeKraptorRepo() {
+        assertTrue(
+            JvmRepositoryManager.PREBUILT_REPOSITORIES.any {
+                it.url == "https://raw.githubusercontent.com/Qazcto7/cs-kraptor/refs/heads/master/repo.json"
+            }
+        )
+    }
+
+    @Test
+    fun rewritesLegacyDomainListToMaintainedRepo() {
+        val expected = "https://raw.githubusercontent.com/Qazcto7/cs-kraptor/refs/heads/master/doms/eklenti_domainleri.txt"
+        assertEquals(
+            expected,
+            rewriteLegacyDomainListUrl(
+                okhttp3.HttpUrl.Builder().scheme("https").host("raw.githubusercontent.com")
+                    .addPathSegments("Kraptor123/domainListesi/refs/heads/main/eklenti_domainleri.txt")
+                    .build()
+            ).toString(),
+        )
+        assertEquals(
+            expected,
+            rewriteLegacyDomainListUrl(
+                okhttp3.HttpUrl.Builder().scheme("https").host("raw.githubusercontent.com")
+                    .addPathSegments("aytzey/cs-kraptor/refs/heads/master/doms/eklenti_domainleri.txt")
+                    .build()
+            ).toString(),
+        )
+        assertNull(
+            rewriteLegacyDomainListUrl(
+                okhttp3.HttpUrl.Builder().scheme("https").host("raw.githubusercontent.com")
+                    .addPathSegments("Qazcto7/cloudstream-repo/main/repo.json")
+                    .build()
+            )
+        )
+    }
+
+    @Test
+    fun persistentSharedPreferencesSurvivesReload() {
+        val file = java.nio.file.Files.createTempFile("cs-prefs-", ".properties").toFile()
+        file.delete()
+        val first = android.content.PersistentSharedPreferences(file)
+        assertTrue(
+            first.edit()
+                .putString("text", "Türkçe içerik")
+                .putStringSet("set", setOf("a", "b"))
+                .putInt("int", 42)
+                .putLong("long", 1234567890123L)
+                .putFloat("float", 1.5f)
+                .putBoolean("bool", true)
+                .commit()
+        )
+        val second = android.content.PersistentSharedPreferences(file)
+        assertEquals("Türkçe içerik", second.getString("text", null))
+        assertEquals(setOf("a", "b"), second.getStringSet("set", null))
+        assertEquals(42, second.getInt("int", 0))
+        assertEquals(1234567890123L, second.getLong("long", 0L))
+        assertEquals(1.5f, second.getFloat("float", 0f))
+        assertTrue(second.getBoolean("bool", false))
+        second.edit().remove("text").putString("added", "yes").apply()
+        val third = android.content.PersistentSharedPreferences(file)
+        assertNull(third.getString("text", null))
+        assertEquals("yes", third.getString("added", null))
+        file.delete()
     }
 
     @Test
