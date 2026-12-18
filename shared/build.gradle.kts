@@ -54,6 +54,11 @@ kotlin {
         jvmMain.dependencies {
             implementation(libs.ktor.client.java)
         }
+
+        jvmTest.dependencies {
+            implementation(libs.kotlin.test)
+            implementation(libs.kotlinx.coroutines.test)
+        }
     }
 }
 
