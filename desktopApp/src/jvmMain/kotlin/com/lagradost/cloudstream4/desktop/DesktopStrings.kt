@@ -102,6 +102,8 @@ class DesktopStrings(currentLanguage: DesktopLanguage) {
     val openedInBrowser = t("Tarayıcıda açıldı", "Opened in browser")
     fun browserOpenFailed(message: String) =
         t("Tarayıcı açılamadı: $message", "Could not open browser: $message")
+    val rowsScrollLeft = t("Sola kaydır", "Scroll left")
+    val rowsScrollRight = t("Sağa kaydır", "Scroll right")
     val streamFallback = t("Yayın", "Stream")
     val playWithMpv = t("mpv ile Oynat", "Play with mpv")
     val playWithVlc = t("VLC ile Oynat", "Play with VLC")

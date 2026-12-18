@@ -18,18 +18,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -77,9 +82,14 @@ import com.lagradost.cloudstream4.compose.BlackButton
 import com.lagradost.cloudstream4.compose.BlackTextField
 import com.lagradost.cloudstream4.compose.WhiteButton
 import com.lagradost.cloudstream4.generated.resources.Res
+import com.lagradost.cloudstream4.generated.resources.arrow_back
 import com.lagradost.cloudstream4.generated.resources.arrow_downward
 import com.lagradost.cloudstream4.generated.resources.default_icon
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -255,20 +265,62 @@ private fun ProviderBrowser(
 
     fun loadHome() {
         if (!hasHome) return
-        val data = provider.mainPage.firstOrNull { it.data.isNotBlank() } ?: return
-        val request = MainPageRequest(data.name, data.data, data.horizontalImages)
+        val requests = provider.mainPage
+            .filter { it.data.isNotBlank() }
+            .map { MainPageRequest(it.name, it.data, it.horizontalImages) }
+        if (requests.isEmpty()) return
         scope.launch {
             loading = strings.loadingHome
             error = null
+            val timeout = maxOf(90_000L, 20_000L * requests.size)
             runCatching {
-                withTimeoutMessage(90_000, strings) { provider.getMainPage(1, request) }
-            }.onSuccess { response ->
+                withTimeoutMessage(timeout, strings) {
+                    val sections = mutableListOf<HomePageList>()
+                    if (provider.sequentialMainPage) {
+                        requests.forEachIndexed { index, request ->
+                            if (index > 0 && provider.sequentialMainPageDelay > 0) {
+                                delay(provider.sequentialMainPageDelay)
+                            }
+                            runCatching {
+                                provider.getMainPage(1, request)?.items.orEmpty()
+                            }.getOrNull()?.let { fetched ->
+                                sections.addAll(
+                                    fetched.map { list ->
+                                        if (list.name.isBlank() && request.name.isNotBlank()) {
+                                            list.copy(name = request.name)
+                                        } else {
+                                            list
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    } else {
+                        coroutineScope {
+                            requests.map { request ->
+                                async {
+                                    runCatching {
+                                        provider.getMainPage(1, request)?.items.orEmpty()
+                                    }.getOrDefault(emptyList()).map { list ->
+                                        if (list.name.isBlank() && request.name.isNotBlank()) {
+                                            list.copy(name = request.name)
+                                        } else {
+                                            list
+                                        }
+                                    }
+                                }
+                            }.awaitAll().forEach { sections.addAll(it) }
+                        }
+                    }
+                    sections.filter { it.list.isNotEmpty() }
+                }
+            }.onSuccess { sections ->
                 loading = null
-                if (response == null) {
+                if (sections.isEmpty()) {
                     error = strings.providerReturnedNoHome
                 } else {
-                    homeSections = response.items
-                    val featured = response.items.firstOrNull { it.list.isNotEmpty() }?.list?.firstOrNull()
+                    homeSections = sections
+                    val featured = sections.firstOrNull { it.list.isNotEmpty() }?.list?.firstOrNull()
                     heroItem = featured
                     heroDetail = null
                     if (featured != null) {
@@ -608,21 +660,92 @@ private fun HomePane(
                         }
                     }
                     item(key = "row-${section.name}") {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 20.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            items(section.list) { item ->
-                                PosterCard(
-                                    item = item,
-                                    onClick = { onItemClick(item) },
-                                    modifier = Modifier.width(148.dp),
-                                )
-                            }
-                        }
+                        PosterRow(
+                            items = section.list,
+                            onItemClick = onItemClick,
+                        )
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PosterRow(
+    items: List<SearchResponse>,
+    onItemClick: (SearchResponse) -> Unit,
+) {
+    val strings = LocalDesktopStrings.current
+    val rowState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    Box(modifier = Modifier.fillMaxWidth()) {
+        LazyRow(
+            state = rowState,
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(items) { item ->
+                PosterCard(
+                    item = item,
+                    onClick = { onItemClick(item) },
+                    modifier = Modifier.width(148.dp),
+                )
+            }
+        }
+        if (rowState.canScrollBackward) {
+            RowScrollButton(
+                contentDescription = strings.rowsScrollLeft,
+                rotateIcon = false,
+                onClick = {
+                    scope.launch {
+                        val step = (rowState.layoutInfo.viewportSize.width * 0.8f).coerceAtLeast(300f)
+                        rowState.animateScrollBy(-step)
+                    }
+                },
+                modifier = Modifier.align(Alignment.CenterStart).padding(start = 4.dp),
+            )
+        }
+        if (rowState.canScrollForward) {
+            RowScrollButton(
+                contentDescription = strings.rowsScrollRight,
+                rotateIcon = true,
+                onClick = {
+                    scope.launch {
+                        val step = (rowState.layoutInfo.viewportSize.width * 0.8f).coerceAtLeast(300f)
+                        rowState.animateScrollBy(step)
+                    }
+                },
+                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RowScrollButton(
+    contentDescription: String,
+    rotateIcon: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = Color.Black.copy(alpha = 0.65f),
+        contentColor = Color.White,
+        shape = CircleShape,
+        modifier = modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                painter = painterResource(Res.drawable.arrow_back),
+                contentDescription = contentDescription,
+                modifier = Modifier
+                    .size(20.dp)
+                    .rotate(if (rotateIcon) 180f else 0f),
+            )
         }
     }
 }
