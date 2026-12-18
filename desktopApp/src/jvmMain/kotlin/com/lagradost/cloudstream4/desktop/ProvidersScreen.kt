@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -922,218 +923,254 @@ private fun DetailPane(
         }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .height(300.dp)
-                    .clip(RoundedCornerShape(24.dp)),
-            ) {
-                NetworkImage(
-                    url = response.backgroundPosterUrl ?: response.posterUrl,
-                    headers = response.posterHeaders,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                    contentDescription = response.name,
-                )
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item {
                 Box(
-                    modifier = Modifier.fillMaxSize().background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color(0x33000000),
-                                Color.Transparent,
-                                Color(0xEE000000),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .height(300.dp)
+                        .clip(RoundedCornerShape(24.dp)),
+                ) {
+                    NetworkImage(
+                        url = response.backgroundPosterUrl ?: response.posterUrl,
+                        headers = response.posterHeaders,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                        contentDescription = response.name,
+                    )
+                    Box(
+                        modifier = Modifier.fillMaxSize().background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color(0x33000000),
+                                    Color.Transparent,
+                                    Color(0xEE000000),
+                                )
                             )
                         )
                     )
-                )
-                Column(
-                    modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(20.dp),
-                ) {
-                    Text(
-                        text = response.name,
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    val meta = buildList {
-                        add(response.type.name)
-                        response.year?.let { add(it.toString()) }
-                        response.duration?.let { add(strings.durationMinutes(it)) }
-                        response.tags?.takeIf { it.isNotEmpty() }?.let { add(it.joinToString(" • ")) }
-                    }.joinToString(" • ")
-                    if (meta.isNotBlank()) {
-                        Spacer(Modifier.height(4.dp))
+                    Column(
+                        modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(20.dp),
+                    ) {
                         Text(
-                            text = meta,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFFE0E0E0),
+                            text = response.name,
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
-                    }
-                }
-            }
-        }
-        response.plot?.takeIf { it.isNotBlank() }?.let { plot ->
-            item {
-                Text(
-                    text = plot,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                )
-            }
-        }
-        item {
-            Text(
-                text = if (entries.size == 1) strings.watch else strings.episodesHeading,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-            )
-        }
-        if (entries.isEmpty()) {
-            item {
-                Text(
-                    text = strings.noPlayableEpisodes,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                )
-            }
-        }
-        items(entries.size) { index ->
-            val entry = entries[index]
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = MaterialTheme.colorScheme.onBackground,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable(enabled = resolving == null) { resolve(entry) },
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = entry.label,
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (resolving == entry.label) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = strings.resolving,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else {
-                        Text(
-                            text = strings.play,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-            }
-        }
-        resolveError?.let { message ->
-            item {
-                Text(
-                    text = strings.resolveFailed(message),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                )
-            }
-        }
-        if (links.isNotEmpty()) {
-            item {
-                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
-                    Text(
-                        text = strings.linksHeading + (activeLabel?.let { " · $it" } ?: ""),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    val extras = buildList {
-                        if (subtitleCount > 0) add(strings.subtitlesFound(subtitleCount))
-                        if (ExternalPlayer.mpvPath == null && ExternalPlayer.vlcPath == null) {
-                            add(strings.installMpvVlcHint)
+                        val meta = buildList {
+                            add(response.type.name)
+                            response.year?.let { add(it.toString()) }
+                            response.duration?.let { add(strings.durationMinutes(it)) }
+                            response.tags?.takeIf { it.isNotEmpty() }?.let { add(it.joinToString(" • ")) }
+                        }.joinToString(" • ")
+                        if (meta.isNotBlank()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = meta,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color(0xFFE0E0E0),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
-                    }.joinToString(" • ")
-                    if (extras.isNotBlank()) {
+                    }
+                }
+            }
+            response.plot?.takeIf { it.isNotBlank() }?.let { plot ->
+                item {
+                    Text(
+                        text = plot,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                }
+            }
+            item {
+                Text(
+                    text = if (entries.size == 1) strings.watch else strings.episodesHeading,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                )
+            }
+            if (entries.isEmpty()) {
+                item {
+                    Text(
+                        text = strings.noPlayableEpisodes,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                }
+            }
+            items(entries.size) { index ->
+                val entry = entries[index]
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onBackground,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(enabled = resolving == null) { resolve(entry) },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
-                            text = extras,
+                            text = entry.label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (resolving == entry.label) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = strings.resolving,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            Text(
+                                text = strings.play,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (links.isNotEmpty() || resolveError != null) {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onBackground,
+                shape = RoundedCornerShape(18.dp),
+                tonalElevation = 6.dp,
+                shadowElevation = 10.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.linksHeading + (activeLabel?.let { " · $it" } ?: ""),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (links.isNotEmpty()) {
+                                val extras = buildList {
+                                    if (subtitleCount > 0) add(strings.subtitlesFound(subtitleCount))
+                                    if (ExternalPlayer.mpvPath == null && ExternalPlayer.vlcPath == null) {
+                                        add(strings.installMpvVlcHint)
+                                    }
+                                }.joinToString(" • ")
+                                if (extras.isNotBlank()) {
+                                    Text(
+                                        text = extras,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        BlackButton(
+                            text = strings.close,
+                            onClick = {
+                                activeLabel = null
+                                links = emptyList()
+                                resolveError = null
+                                subtitleCount = 0
+                                playerMessage = null
+                            },
+                        )
+                    }
+                    resolveError?.let { message ->
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = strings.resolveFailed(message),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    if (links.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        LazyColumn(
+                            modifier = Modifier.heightIn(max = 240.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(links) { link ->
+                                LinkCard(
+                                    link = link,
+                                    onPlayInApp = {
+                                        onPlayLink(
+                                            link,
+                                            listOfNotNull(response.name, activeLabel).joinToString(" · "),
+                                            posterUrl,
+                                            isLive,
+                                        )
+                                    },
+                                    onPlay = {
+                                        ExternalPlayer.play(link).onSuccess {
+                                            playerMessage = strings.openedWith(if (ExternalPlayer.mpvPath != null) "mpv" else "VLC")
+                                        }.onFailure { t ->
+                                            playerMessage = strings.playerLaunchFailed(t.readableMessage())
+                                        }
+                                    },
+                                    onCopy = {
+                                        ExternalPlayer.copyToClipboard(link.url).onSuccess {
+                                            playerMessage = strings.linkCopied
+                                        }.onFailure { t ->
+                                            playerMessage = strings.clipboardFailed(t.readableMessage())
+                                        }
+                                    },
+                                    onOpen = {
+                                        ExternalPlayer.openInBrowser(link.url).onSuccess {
+                                            playerMessage = strings.openedInBrowser
+                                        }.onFailure { t ->
+                                            playerMessage = strings.browserOpenFailed(t.readableMessage())
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
+                    playerMessage?.let { message ->
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = message,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
-            }
-        }
-        items(links) { link ->
-            LinkCard(
-                link = link,
-                onPlayInApp = {
-                    onPlayLink(
-                        link,
-                        listOfNotNull(response.name, activeLabel).joinToString(" · "),
-                        posterUrl,
-                        isLive,
-                    )
-                },
-                onPlay = {
-                    ExternalPlayer.play(link).onSuccess {
-                        playerMessage = strings.openedWith(if (ExternalPlayer.mpvPath != null) "mpv" else "VLC")
-                    }.onFailure { t ->
-                        playerMessage = strings.playerLaunchFailed(t.readableMessage())
-                    }
-                },
-                onCopy = {
-                    ExternalPlayer.copyToClipboard(link.url).onSuccess {
-                        playerMessage = strings.linkCopied
-                    }.onFailure { t ->
-                        playerMessage = strings.clipboardFailed(t.readableMessage())
-                    }
-                },
-                onOpen = {
-                    ExternalPlayer.openInBrowser(link.url).onSuccess {
-                        playerMessage = strings.openedInBrowser
-                    }.onFailure { t ->
-                        playerMessage = strings.browserOpenFailed(t.readableMessage())
-                    }
-                },
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-        }
-        playerMessage?.let { message ->
-            item {
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                )
             }
         }
     }
