@@ -122,6 +122,11 @@ fun CloudStreamDesktopApp(windowState: WindowState? = null) {
     var activePlayback by remember { mutableStateOf<PlaybackRequest?>(null) }
     var pendingOpenRequest by remember { mutableStateOf<LibraryOpenRequest?>(null) }
     var previousPlacement by remember { mutableStateOf(WindowPlacement.Floating) }
+    LaunchedEffect(activePlayback?.link?.url) {
+        if (activePlayback != null) {
+            playerFullscreen = true
+        }
+    }
     LaunchedEffect(playerFullscreen) {
         val state = windowState ?: return@LaunchedEffect
         if (playerFullscreen) {

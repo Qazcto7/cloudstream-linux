@@ -198,7 +198,7 @@ fun EmbeddedPlayerScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .padding(if (fullscreen) 12.dp else 20.dp)
+            .padding(if (fullscreen) 0.dp else 20.dp)
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
@@ -218,7 +218,7 @@ fun EmbeddedPlayerScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(if (fullscreen) RoundedCornerShape(0.dp) else RoundedCornerShape(16.dp))
                 .background(Color.Black),
             contentAlignment = Alignment.Center,
         ) {

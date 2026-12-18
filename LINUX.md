@@ -32,8 +32,10 @@ Working:
   `~/.cache/cloudstream/images`
 - **Turkish & English UI**: switch language from Settings → Appearance → Language
   (also applies to Discord Rich Presence status text)
-- **Fullscreen playback**: the embedded player has a Fullscreen/Exit fullscreen
-  button that expands the window and hides the bottom navigation bar
+- **Fullscreen playback**: starting a video automatically puts both the app window
+  and video into fullscreen mode (bottom navigation hidden, edge-to-edge player),
+  restoring the previous window placement on close; a Fullscreen/Exit fullscreen
+  button is still available from the player overlay
 - **NSFW / +18 support**: enabling Settings → Extensions & providers → Show NSFW
   providers includes 18+ plugins/providers (for example the `Cs-GizliKeyif` repo)
 - **Correct video colors**: libmpv frames are rendered with RGB0 (RGBX) ordering
