@@ -66,9 +66,10 @@ fun AboutScreen() {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = "CloudStream's shared Compose Multiplatform UI and networking library, " +
-                        "packaged as a native Linux desktop application. Extensions can be browsed " +
-                        "and downloaded from repositories; running .cs3 plugin code on the JVM is " +
-                        "the next milestone.",
+                        "packaged as a native Linux desktop application. .cs3 extensions are " +
+                        "translated from DEX to JVM bytecode at load time, so providers can be " +
+                        "browsed and searched; streams open in mpv or VLC. Extensions that rely " +
+                        "on Android framework APIs are not supported yet.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }

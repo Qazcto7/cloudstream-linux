@@ -28,6 +28,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,15 +48,26 @@ import com.lagradost.cloudstream4.viewmodels.Plugin
 import com.lagradost.cloudstream4.viewmodels.PluginStatus
 import com.lagradost.cloudstream4.viewmodels.Repository
 import com.lagradost.cloudstream4.viewmodels.RepositoryStatus
+import kotlinx.coroutines.launch
+import java.nio.file.Path
 import kotlin.uuid.Uuid
 
 @Composable
-fun ExtensionsScreen(viewModel: ExtensionsViewModel2) {
+fun ExtensionsScreen(viewModel: ExtensionsViewModel2, pluginManager: JvmPluginManager) {
     val state by viewModel.state.collectAsState()
     var searchQuery by remember { mutableStateOf(state.pluginFilter.query.query) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(viewModel) {
         viewModel.effect.collect { _ -> }
+    }
+
+    LaunchedEffect(state.plugins) {
+        state.plugins.data.values.forEach { plugin ->
+            plugin.downloadLocation?.let { location ->
+                pluginManager.ensureLoaded(Path.of(location))
+            }
+        }
     }
 
     state.addDialog?.let { dialog ->
@@ -116,6 +128,15 @@ fun ExtensionsScreen(viewModel: ExtensionsViewModel2) {
                     viewModel.onAction(ExtensionsAction.Search(query))
                 },
                 onAction = viewModel::onAction,
+                onDeletePlugin = { plugin ->
+                    val location = plugin.downloadLocation
+                    scope.launch {
+                        if (location != null) {
+                            pluginManager.unloadPlugin(Path.of(location))
+                        }
+                        viewModel.onAction(ExtensionsAction.DeletePlugin(plugin.uuid))
+                    }
+                },
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
         }
@@ -281,6 +302,7 @@ private fun PluginPanel(
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     onAction: (ExtensionsAction) -> Unit,
+    onDeletePlugin: (Plugin) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
@@ -333,7 +355,12 @@ private fun PluginPanel(
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(plugins, key = { it.first.toString() }) { (uuid, plugin) ->
-                    PluginCard(plugin = plugin, uuid = uuid, onAction = onAction)
+                    PluginCard(
+                        plugin = plugin,
+                        uuid = uuid,
+                        onAction = onAction,
+                        onDelete = { onDeletePlugin(plugin) },
+                    )
                 }
             }
         }
@@ -345,6 +372,7 @@ private fun PluginCard(
     plugin: Plugin,
     uuid: Uuid,
     onAction: (ExtensionsAction) -> Unit,
+    onDelete: () -> Unit,
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surface,
@@ -447,7 +475,7 @@ private fun PluginCard(
                 }
             }
             Spacer(Modifier.width(16.dp))
-            PluginAction(plugin = plugin, uuid = uuid, onAction = onAction)
+            PluginAction(plugin = plugin, uuid = uuid, onAction = onAction, onDelete = onDelete)
         }
     }
 }
@@ -457,6 +485,7 @@ private fun PluginAction(
     plugin: Plugin,
     uuid: Uuid,
     onAction: (ExtensionsAction) -> Unit,
+    onDelete: () -> Unit,
 ) {
     when (plugin.status) {
         is PluginStatus.Downloading -> BlackButton(
@@ -472,7 +501,7 @@ private fun PluginAction(
         PluginStatus.Idle -> when {
             plugin.downloadLocation != null -> BlackButton(
                 text = "Remove",
-                onClick = { onAction(ExtensionsAction.DeletePlugin(uuid)) },
+                onClick = onDelete,
             )
 
             plugin.info.status == 0 || plugin.source == null -> Text(

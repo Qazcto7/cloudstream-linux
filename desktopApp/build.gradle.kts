@@ -22,6 +22,7 @@ kotlin {
             implementation(libs.kotlinx.coroutines.swing)
             implementation(libs.kotlinx.collections.immutable)
             implementation(libs.kotlinx.serialization.json)
+            implementation(libs.dex2jar.translator)
             implementation(compose.desktop.currentOs) {
                 // compose.desktop.currentOs imports the wrong material 2, so we exclude it
                 exclude(group = "org.jetbrains.compose.material", module = "material")
@@ -46,7 +47,7 @@ compose.desktop {
             packageVersion = "1.0.0"
             description = "CloudStream desktop client for Linux"
             vendor = "CloudStream"
-            modules("java.net.http")
+            modules("java.net.http", "jdk.zipfs")
 
             val iconsRoot = project.file("src/desktop-icons")
             macOS {

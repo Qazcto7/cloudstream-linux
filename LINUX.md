@@ -14,21 +14,28 @@ Working:
 - Repository management: add, reload, remove, per-repository plugin lists
 - Plugin downloads with progress, SHA-256/SHA-512/MD5 checksum verification and
   atomic file replacement
+- **JVM plugin runtime**: `.cs3` packages (`manifest.json` + `classes*.dex`) are
+  translated from DEX to JVM jars with dex2jar (cached by content hash under
+  `~/.cache/cloudstream/plugin-jars`) and loaded with a parent-first
+  `URLClassLoader`; providers register into the shared `APIHolder`
+- Providers screen: pick a loaded provider, load its home page, search, open
+  details, pick episodes/movies, resolve links and open them in mpv (preferred),
+  VLC, the browser or copy the URL
 - XDG-aware paths (config / data / cache)
 - `.deb` packaging (`packageDeb`) and app image (`createDistributable`)
 
 Not implemented yet:
 
-- Executing `.cs3` plugins on the JVM (requires a desktop plugin loader/runtime)
-- Video playback and provider browsing in the desktop UI
+- Plugins that depend on Android framework APIs (e.g. Android `Plugin` subclasses
+  with resources/Context) — these fail to load and are listed under "Plugin errors"
+- Embedded video playback inside the app window (external player is used)
+- Downloading/offline media and sync providers
 - Android-style shortcode resolution (`!name`, `cutt.ly`) for repository URLs
-
-Repositories and plugin files are managed, but downloaded plugins are not loaded
-into a provider list yet. The About screen and `LINUX.md` state this explicitly.
 
 ## Build and run
 
-Requirements: JDK 17+ (JDK 21 recommended) and an X11 or Wayland session.
+Requirements: JDK 17+ (JDK 21 recommended), an X11 or Wayland session and,
+optionally, `mpv` or `vlc` for playing resolved streams.
 
 ```bash
 ./gradlew :desktopApp:run
@@ -76,4 +83,5 @@ Override the preferences file with `-Dcloudstream.preferences.file=/path/to/file
   — shared theme/color preference mapping used by Android and desktop
 - `desktopApp/src/jvmMain/kotlin/com/lagradost/cloudstream4/Main.kt` — window entry point
 - `desktopApp/src/jvmMain/kotlin/com/lagradost/cloudstream4/desktop/` — app shell,
-  settings, about and extensions screens, `JvmRepositoryManager` for the desktop target
+  settings, about, extensions and providers screens, `JvmRepositoryManager`,
+  `JvmPluginManager` (DEX → JVM plugin loader) and `ExternalPlayer` for the desktop target

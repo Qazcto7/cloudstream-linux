@@ -46,6 +46,7 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 private enum class DesktopDestination(val label: String) {
+    Providers("Providers"),
     Extensions("Extensions"),
     Settings("Settings"),
     About("About"),
@@ -59,12 +60,16 @@ fun CloudStreamDesktopApp() {
     val themeMode = remember(themePreference) { perfToMode(themePreference) }
     val primaryColor = remember(primaryColorPreference) { perfToColor(primaryColorPreference) }
 
+    val pluginManager = remember { JvmPluginManager() }
     val repositoryManager = remember { JvmRepositoryManager(settings) }
     val extensionsViewModel = remember {
         ExtensionsViewModel2(settings = settings, manager = repositoryManager)
     }
     LaunchedEffect(extensionsViewModel) {
         extensionsViewModel.onAction(ExtensionsAction.Init)
+    }
+    LaunchedEffect(pluginManager) {
+        pluginManager.loadAllInstalled()
     }
 
     CloudStreamTheme(mode = themeMode, primaryColor = primaryColor) {
@@ -74,12 +79,13 @@ fun CloudStreamDesktopApp() {
                 color = MaterialTheme.colorScheme.background,
                 contentColor = MaterialTheme.colorScheme.onBackground,
             ) {
-                var destination by remember { mutableStateOf(DesktopDestination.Extensions) }
+                var destination by remember { mutableStateOf(DesktopDestination.Providers) }
                 Row(modifier = Modifier.fillMaxSize()) {
                     DesktopSidebar(current = destination, onSelect = { destination = it })
                     Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                         when (destination) {
-                            DesktopDestination.Extensions -> ExtensionsScreen(extensionsViewModel)
+                            DesktopDestination.Providers -> ProvidersScreen(pluginManager)
+                            DesktopDestination.Extensions -> ExtensionsScreen(extensionsViewModel, pluginManager)
                             DesktopDestination.Settings -> SettingsScreen(settings)
                             DesktopDestination.About -> AboutScreen()
                         }
