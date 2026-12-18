@@ -7,7 +7,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_DIR="${CLOUDSTREAM_INSTALL_DIR:-$HOME/.local/opt/cloudstream}"
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 DESKTOP_DIR="$DATA_HOME/applications"
-ICON_DIR="$DATA_HOME/icons/hicolor/192x192/apps"
+ICON_NAME="cloudstream"
+ICON_SIZES=(16 24 32 48 64 128 192 256)
+ICON_PATH="$DATA_HOME/icons/hicolor/256x256/apps/$ICON_NAME.png"
 BIN_DIR="$HOME/.local/bin"
 BIN_LINK="$BIN_DIR/cloudstream"
 DESKTOP_FILE="$DESKTOP_DIR/cloudstream.desktop"
@@ -31,20 +33,50 @@ for arg in "$@"; do
     esac
 done
 
+install_icons() {
+    local src="$ROOT/desktopApp/src/desktop-icons/icon-linux.png"
+    local tool=""
+    if command -v magick >/dev/null 2>&1; then
+        tool="magick"
+    elif command -v convert >/dev/null 2>&1; then
+        tool="convert"
+    fi
+    for size in "${ICON_SIZES[@]}"; do
+        local dir="$DATA_HOME/icons/hicolor/${size}x${size}/apps"
+        mkdir -p "$dir"
+        if [ -n "$tool" ]; then
+            "$tool" "$src" -resize "${size}x${size}" "$dir/$ICON_NAME.png" >/dev/null 2>&1 \
+                || cp -f "$src" "$dir/$ICON_NAME.png"
+        else
+            cp -f "$src" "$dir/$ICON_NAME.png"
+        fi
+    done
+}
+
+remove_icons() {
+    for size in "${ICON_SIZES[@]}"; do
+        rm -f "$DATA_HOME/icons/hicolor/${size}x${size}/apps/$ICON_NAME.png"
+    done
+}
+
 refresh_caches() {
+    if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+        gtk-update-icon-cache -f -t "$DATA_HOME/icons/hicolor" >/dev/null 2>&1 || true
+    fi
     if command -v update-desktop-database >/dev/null 2>&1; then
         update-desktop-database "$DESKTOP_DIR" >/dev/null 2>&1 || true
     fi
     if command -v kbuildsycoca6 >/dev/null 2>&1; then
-        kbuildsycoca6 >/dev/null 2>&1 || true
+        kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
     elif command -v kbuildsycoca5 >/dev/null 2>&1; then
-        kbuildsycoca5 >/dev/null 2>&1 || true
+        kbuildsycoca5 --noincremental >/dev/null 2>&1 || true
     fi
 }
 
 if [ "$UNINSTALL" = 1 ]; then
     rm -rf "$APP_DIR"
-    rm -f "$DESKTOP_FILE" "$ICON_DIR/cloudstream.png"
+    rm -f "$DESKTOP_FILE"
+    remove_icons
     if [ -L "$BIN_LINK" ]; then
         rm -f "$BIN_LINK"
     fi
@@ -64,10 +96,10 @@ if [ ! -x "$APP_IMAGE/bin/CloudStream" ]; then
     exit 1
 fi
 
-mkdir -p "$APP_DIR" "$DESKTOP_DIR" "$ICON_DIR" "$BIN_DIR"
+mkdir -p "$APP_DIR" "$DESKTOP_DIR" "$BIN_DIR"
 rm -rf "$APP_DIR"
 cp -a "$APP_IMAGE" "$APP_DIR"
-cp -f "$ROOT/desktopApp/src/desktop-icons/icon-linux.png" "$ICON_DIR/cloudstream.png"
+install_icons
 chmod +x "$APP_DIR/bin/CloudStream"
 ln -sfn "$APP_DIR/bin/CloudStream" "$BIN_LINK"
 
@@ -85,7 +117,7 @@ Name=CloudStream
 GenericName=Media Center
 Comment=Extension-based media streaming client
 Exec=$EXEC_LINE
-Icon=cloudstream
+Icon=$ICON_PATH
 Terminal=false
 Categories=AudioVideo;Video;Player;
 Keywords=stream;media;video;extensions;
@@ -102,5 +134,5 @@ refresh_caches
 
 echo "Installed CloudStream to $APP_DIR"
 echo "Desktop entry: $DESKTOP_FILE"
-echo "Icon: $ICON_DIR/cloudstream.png"
+echo "Icon: $ICON_PATH"
 echo "Terminal command: cloudstream"
