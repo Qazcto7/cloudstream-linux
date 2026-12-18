@@ -12,6 +12,8 @@ Working:
 - Live theme and primary color switching (all shared CloudStream themes/colors)
 - Extensions screen backed by the shared `ExtensionsViewModel2` state machine
 - Repository management: add, reload, remove, per-repository plugin lists
+- Built-in prebuilt repository: `Qazcto7/cloudstream-repo` is available in
+  Extensions out of the box (alongside any user-added repositories)
 - Plugin downloads with progress, SHA-256/SHA-512/MD5 checksum verification and
   atomic file replacement
 - **JVM plugin runtime**: `.cs3` packages (`manifest.json` + `classes*.dex`) are

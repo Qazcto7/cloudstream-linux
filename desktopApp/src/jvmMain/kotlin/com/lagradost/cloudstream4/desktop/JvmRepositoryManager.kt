@@ -66,7 +66,7 @@ class JvmRepositoryManager(
     private var repositoriesCache: List<StoredRepository>? = null
 
     override fun getRepositories(): List<RepositoryInfo> = synchronized(repositoriesLock) {
-        loadRepositoriesLocked().map { it.toInfo() }
+        (loadRepositoriesLocked().map { it.toInfo() } + PREBUILT_REPOSITORIES).distinctBy { it.url }
     }
 
     override suspend fun getPlugins(
@@ -384,6 +384,16 @@ class JvmRepositoryManager(
         private const val PROGRESS_INTERVAL_BYTES = 256 * 1024L
         private val RAW_GITHUB_REGEX =
             Regex("^https://raw\\.githubusercontent\\.com/([A-Za-z0-9-]+)/([A-Za-z0-9_.-]+)/(.*)$")
+
+        /** Repositories shown out of the box, like Android CloudStream's PREBUILT_REPOSITORIES. */
+        val PREBUILT_REPOSITORIES: List<RepositoryInfo> = listOf(
+            RepositoryInfo(
+                iconUrl = "https://github.com/Qazcto7.png",
+                name = "Qazcto7 Cloudstream Repo",
+                url = "https://raw.githubusercontent.com/Qazcto7/cloudstream-repo/main/repo.json",
+                description = "Cloudstream için 20 Türkçe film ve dizi kaynağı",
+            ),
+        )
     }
 }
 
