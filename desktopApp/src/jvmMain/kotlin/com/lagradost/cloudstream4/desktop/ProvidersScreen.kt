@@ -104,6 +104,36 @@ private sealed interface ProviderPane {
     data class Detail(val response: LoadResponse, val autoPlay: Boolean = false) : ProviderPane
 }
 
+private enum class ProviderFilter {
+    All,
+    Nsfw,
+    Movies,
+    Series,
+    Anime,
+    Live,
+}
+
+private fun ProviderFilter.matches(api: MainAPI): Boolean = when (this) {
+    ProviderFilter.All -> true
+    ProviderFilter.Nsfw -> api.supportedTypes.contains(TvType.NSFW)
+    ProviderFilter.Movies -> api.supportedTypes.contains(TvType.Movie)
+    ProviderFilter.Series -> api.supportedTypes.contains(TvType.TvSeries) ||
+        api.supportedTypes.contains(TvType.AsianDrama)
+    ProviderFilter.Anime -> api.supportedTypes.any {
+        it == TvType.Anime || it == TvType.AnimeMovie || it == TvType.OVA
+    }
+    ProviderFilter.Live -> api.supportedTypes.contains(TvType.Live)
+}
+
+private fun ProviderFilter.label(strings: DesktopStrings): String = when (this) {
+    ProviderFilter.All -> strings.providerFilterAll
+    ProviderFilter.Nsfw -> strings.providerFilterNsfw
+    ProviderFilter.Movies -> strings.providerFilterMovies
+    ProviderFilter.Series -> strings.providerFilterSeries
+    ProviderFilter.Anime -> strings.providerFilterAnime
+    ProviderFilter.Live -> strings.providerFilterLive
+}
+
 private fun MainAPI.providerKey(): String = "$name|${sourcePlugin ?: mainUrl}"
 
 @Composable
@@ -250,7 +280,14 @@ private fun ProviderBrowser(
     var error by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var providerMenuOpen by remember { mutableStateOf(false) }
+    var providerFilter by remember { mutableStateOf(ProviderFilter.All) }
     var skipNextHomeLoad by remember(provider) { mutableStateOf(false) }
+    val filteredProviders = remember(providers, providerFilter) {
+        providers.filter { providerFilter.matches(it) }
+    }
+    val hasNsfwProviders = remember(providers) {
+        providers.any { it.supportedTypes.contains(TvType.NSFW) }
+    }
 
     fun loadHome() {
         if (!hasHome) return
@@ -447,7 +484,48 @@ private fun ProviderBrowser(
                     expanded = providerMenuOpen,
                     onDismissRequest = { providerMenuOpen = false },
                 ) {
-                    providers.forEach { item ->
+                    Column(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            ProviderFilterChip(
+                                text = ProviderFilter.All.label(strings),
+                                selected = providerFilter == ProviderFilter.All,
+                                onClick = { providerFilter = ProviderFilter.All },
+                            )
+                            if (hasNsfwProviders) {
+                                ProviderFilterChip(
+                                    text = ProviderFilter.Nsfw.label(strings),
+                                    selected = providerFilter == ProviderFilter.Nsfw,
+                                    onClick = { providerFilter = ProviderFilter.Nsfw },
+                                )
+                            }
+                            ProviderFilterChip(
+                                text = ProviderFilter.Movies.label(strings),
+                                selected = providerFilter == ProviderFilter.Movies,
+                                onClick = { providerFilter = ProviderFilter.Movies },
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            ProviderFilterChip(
+                                text = ProviderFilter.Series.label(strings),
+                                selected = providerFilter == ProviderFilter.Series,
+                                onClick = { providerFilter = ProviderFilter.Series },
+                            )
+                            ProviderFilterChip(
+                                text = ProviderFilter.Anime.label(strings),
+                                selected = providerFilter == ProviderFilter.Anime,
+                                onClick = { providerFilter = ProviderFilter.Anime },
+                            )
+                            ProviderFilterChip(
+                                text = ProviderFilter.Live.label(strings),
+                                selected = providerFilter == ProviderFilter.Live,
+                                onClick = { providerFilter = ProviderFilter.Live },
+                            )
+                        }
+                    }
+                    filteredProviders.forEach { item ->
                         DropdownMenuItem(
                             text = {
                                 Text(
@@ -463,6 +541,18 @@ private fun ProviderBrowser(
                                 providerMenuOpen = false
                                 if (item.providerKey() != provider.providerKey()) onSelectProvider(item)
                             },
+                        )
+                    }
+                    if (filteredProviders.isEmpty()) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = strings.noMatchingProviders,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                            onClick = {},
+                            enabled = false,
                         )
                     }
                     if (failures.isNotEmpty()) {
@@ -764,6 +854,33 @@ private fun RowScrollButton(
                     .rotate(if (rotateIcon) 180f else 0f),
             )
         }
+    }
+}
+
+@Composable
+private fun ProviderFilterChip(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        color = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        },
+        contentColor = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+        shape = RoundedCornerShape(50),
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .clickable(onClick = onClick),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+        )
     }
 }
 

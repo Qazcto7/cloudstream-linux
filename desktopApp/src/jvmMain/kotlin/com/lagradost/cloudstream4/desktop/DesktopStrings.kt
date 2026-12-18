@@ -46,6 +46,16 @@ class DesktopStrings(currentLanguage: DesktopLanguage) {
     val noProviderResponse = t("Sağlayıcıdan yanıt gelmedi.", "No response from provider.")
     fun loadingItem(name: String) = t("Yükleniyor: $name", "Loading: $name")
     val detailsUnavailable = t("Detay bilgisi alınamadı.", "Could not load details.")
+    val providerFilterAll = t("Tümü", "All")
+    val providerFilterNsfw = "+18"
+    val providerFilterMovies = t("Film", "Movies")
+    val providerFilterSeries = t("Dizi", "Series")
+    val providerFilterAnime = t("Anime", "Anime")
+    val providerFilterLive = t("Canlı", "Live")
+    val noMatchingProviders = t(
+        "Bu filtreye uygun sağlayıcı yok.",
+        "No providers match this filter.",
+    )
     fun pluginErrorCount(count: Int) =
         t("$count eklenti hatası", "$count ${plural(count, "plugin error", "plugin errors")}")
     val searchPlaceholder = t("Film veya dizi ara...", "Search movies or series...")
