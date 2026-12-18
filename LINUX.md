@@ -36,8 +36,8 @@ Working:
   Google Translate web request
 - **Fullscreen playback**: starting a video expands the player edge-to-edge and
   switches the application window to fullscreen together with the video; pressing
-  Esc or the Exit fullscreen button restores both the player and the window to
-  their previous windowed state (the player stays open). Space toggles pause/resume
+  Esc or the Exit fullscreen button exits fullscreen for both the player and the
+  application window (the player stays open in a normal window). Space toggles pause/resume
 - **NSFW / +18 support**: enabling Settings → Extensions & providers → Show NSFW
   providers includes 18+ plugins/providers (for example the `Cs-GizliKeyif` repo)
 - **Correct video colors**: libmpv frames are rendered with RGB0 (RGBX) ordering

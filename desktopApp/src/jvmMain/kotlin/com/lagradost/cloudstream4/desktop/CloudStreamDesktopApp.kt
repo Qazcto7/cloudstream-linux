@@ -122,31 +122,27 @@ fun CloudStreamDesktopApp(windowState: WindowState? = null) {
     var playerFullscreen by remember { mutableStateOf(false) }
     var activePlayback by remember { mutableStateOf<PlaybackRequest?>(null) }
     var pendingOpenRequest by remember { mutableStateOf<LibraryOpenRequest?>(null) }
-    var previousPlacement by remember { mutableStateOf(WindowPlacement.Floating) }
-    LaunchedEffect(activePlayback?.link?.url) {
-        if (activePlayback != null) {
-            playerFullscreen = true
+
+    fun applyPlayerFullscreen(fullscreen: Boolean) {
+        playerFullscreen = fullscreen
+        // Explicitly toggle the Compose window placement without a conditional
+        // bounce through previous placement; Floating also clears fullscreen.
+        windowState?.placement = if (fullscreen) {
+            WindowPlacement.Fullscreen
+        } else {
+            WindowPlacement.Floating
         }
     }
-    LaunchedEffect(playerFullscreen) {
-        val state = windowState ?: return@LaunchedEffect
-        if (playerFullscreen) {
-            if (state.placement != WindowPlacement.Fullscreen) {
-                previousPlacement = state.placement
-            }
-            state.placement = WindowPlacement.Fullscreen
-        } else if (state.placement == WindowPlacement.Fullscreen) {
-            state.placement = if (previousPlacement == WindowPlacement.Fullscreen) {
-                WindowPlacement.Floating
-            } else {
-                previousPlacement
-            }
+
+    LaunchedEffect(activePlayback?.link?.url) {
+        if (activePlayback != null) {
+            applyPlayerFullscreen(true)
         }
     }
     LaunchedEffect(Unit) {
         PlaybackShortcuts.commands.collect { command ->
             if (command == PlaybackCommand.ExitFullscreen && activePlayback != null) {
-                playerFullscreen = false
+                applyPlayerFullscreen(false)
             }
         }
     }
@@ -212,11 +208,11 @@ fun CloudStreamDesktopApp(windowState: WindowState? = null) {
                                     request = playback,
                                     discordRpc = discordRpc,
                                     onClose = {
-                                        playerFullscreen = false
+                                        applyPlayerFullscreen(false)
                                         activePlayback = null
                                     },
                                     fullscreen = playerFullscreen,
-                                    onToggleFullscreen = { playerFullscreen = !playerFullscreen },
+                                    onToggleFullscreen = { applyPlayerFullscreen(!playerFullscreen) },
                                 )
                             }
                         }
