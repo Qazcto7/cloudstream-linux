@@ -4,8 +4,11 @@ import com.googlecode.d2j.dex.Dex2jar
 import com.googlecode.d2j.reader.BaseDexFileReader
 import com.googlecode.d2j.reader.DexFileReader
 import com.googlecode.d2j.reader.MultiDexFileReader
+import android.content.Context
+import android.content.res.Resources
 import com.lagradost.cloudstream3.APIHolder
 import com.lagradost.cloudstream3.plugins.BasePlugin
+import com.lagradost.cloudstream3.plugins.Plugin as CloudStreamPlugin
 import com.lagradost.cloudstream3.utils.extractorApis
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -197,12 +200,19 @@ class JvmPluginManager(
             val pluginClass = classLoader.loadClass(pluginClassName)
             if (!BasePlugin::class.java.isAssignableFrom(pluginClass)) {
                 throw IOException(
-                    "$pluginClassName does not extend BasePlugin; Android Plugin classes are not supported on the JVM yet"
+                    "$pluginClassName does not extend BasePlugin or Plugin"
                 )
             }
             instance = pluginClass.getDeclaredConstructor().newInstance() as BasePlugin
             instance.filename = filename
-            instance.load()
+            if (instance is CloudStreamPlugin) {
+                if (manifest.requiresResources) {
+                    instance.resources = Resources()
+                }
+                instance.load(desktopPluginContext)
+            } else {
+                instance.load()
+            }
             return LoadedPlugin(
                 sourceFile = file,
                 classJar = jar,

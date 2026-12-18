@@ -397,10 +397,10 @@ internal fun normalizeRepositoryUrl(raw: String): String? {
         Regex("^(cloudstreamrepo://)|(https?://cs\\.repo/\\??)"),
         "",
     )
-    val candidate = if (unwrapped.startsWith("http://") || unwrapped.startsWith("https://")) {
-        unwrapped
-    } else {
-        "https://$unwrapped"
+    val candidate = when {
+        unwrapped.startsWith("http://") || unwrapped.startsWith("https://") -> unwrapped
+        unwrapped.contains("://") -> return null
+        else -> "https://$unwrapped"
     }
     val uri = runCatching { URI(candidate) }.getOrNull() ?: return null
     if (uri.scheme != "http" && uri.scheme != "https") return null

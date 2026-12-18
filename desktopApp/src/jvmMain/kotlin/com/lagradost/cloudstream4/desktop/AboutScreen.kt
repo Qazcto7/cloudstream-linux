@@ -68,8 +68,9 @@ fun AboutScreen() {
                     text = "CloudStream's shared Compose Multiplatform UI and networking library, " +
                         "packaged as a native Linux desktop application. .cs3 extensions are " +
                         "translated from DEX to JVM bytecode at load time, so providers can be " +
-                        "browsed and searched; streams open in mpv or VLC. Extensions that rely " +
-                        "on Android framework APIs are not supported yet.",
+                        "browsed and searched. Streams play in an embedded libmpv player (with " +
+                        "external mpv/VLC fallback), and a small Android compatibility layer keeps " +
+                        "framework-dependent extensions loadable.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }

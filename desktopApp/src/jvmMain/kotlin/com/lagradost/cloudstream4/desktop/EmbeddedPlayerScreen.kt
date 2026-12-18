@@ -1,0 +1,293 @@
+package com.lagradost.cloudstream4.desktop
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.lagradost.cloudstream3.utils.ExtractorLink
+import com.lagradost.cloudstream4.compose.BlackButton
+import com.lagradost.cloudstream4.compose.WhiteButton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlin.math.max
+
+data class PlaybackRequest(
+    val link: ExtractorLink,
+    val title: String,
+)
+
+@Composable
+fun EmbeddedPlayerScreen(
+    request: PlaybackRequest,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var controller by remember { mutableStateOf<MpvController?>(null) }
+    var controllerError by remember { mutableStateOf<String?>(null) }
+    var playbackError by remember { mutableStateOf<String?>(null) }
+    var frame by remember { mutableStateOf<ImageBitmap?>(null) }
+    var paused by remember { mutableStateOf(false) }
+    var ended by remember { mutableStateOf(false) }
+    var position by remember { mutableStateOf(0.0) }
+    var duration by remember { mutableStateOf(0.0) }
+    var volume by remember { mutableStateOf(100.0) }
+    var seeking by remember { mutableStateOf(false) }
+    var seekPosition by remember { mutableStateOf(0.0) }
+    var externalMessage by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(request.link.url) {
+        playbackError = null
+        controllerError = null
+        runCatching {
+            MpvController(
+                link = request.link,
+                onFrame = { frame = it },
+                onError = { playbackError = it },
+                onEnded = { ended = true },
+            )
+        }.onSuccess { created ->
+            controller = created
+        }.onFailure { error ->
+            controller = null
+            controllerError = error.readableMessage()
+        }
+        onDispose {
+            controller?.release()
+            controller = null
+        }
+    }
+
+    LaunchedEffect(controller) {
+        val active = controller ?: return@LaunchedEffect
+        while (true) {
+            val snapshot = withContext(Dispatchers.IO) {
+                runCatching { active.snapshot() }.getOrNull()
+            }
+            if (snapshot != null) {
+                position = snapshot.position
+                duration = snapshot.duration
+                paused = snapshot.paused
+                ended = snapshot.eof
+                if (!seeking && snapshot.volume.isFinite()) {
+                    volume = snapshot.volume
+                }
+            }
+            delay(250)
+        }
+    }
+
+    LaunchedEffect(controller, frame != null) {
+        if (controller != null && frame == null) {
+            delay(30_000)
+            if (frame == null && controllerError == null && playbackError == null) {
+                playbackError = "Timed out while opening stream."
+            }
+        }
+    }
+
+    val errorMessage = controllerError ?: playbackError
+    val sliderMax = max(1.0, duration).toFloat()
+    val sliderValue = if (seeking) seekPosition.toFloat() else position.toFloat().coerceIn(0f, sliderMax)
+
+    Column(modifier = modifier.fillMaxSize().padding(28.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Now playing",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = request.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            BlackButton(text = "Close", onClick = onClose)
+        }
+        Spacer(Modifier.height(16.dp))
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color.Black),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                errorMessage != null -> Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(24.dp),
+                ) {
+                    Text(
+                        text = "Playback failed",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = errorMessage,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color(0xFFFF8A80),
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (ExternalPlayer.mpvPath != null || ExternalPlayer.vlcPath != null) {
+                            WhiteButton(
+                                text = if (ExternalPlayer.mpvPath != null) "Open in mpv" else "Open in VLC",
+                                onClick = {
+                                    ExternalPlayer.play(request.link)
+                                        .onSuccess { externalMessage = "Opened in external player" }
+                                        .onFailure { t -> externalMessage = "External player failed: ${t.readableMessage()}" }
+                                },
+                            )
+                        }
+                        BlackButton(
+                            text = "Copy URL",
+                            onClick = {
+                                ExternalPlayer.copyToClipboard(request.link.url)
+                                    .onSuccess { externalMessage = "URL copied to clipboard" }
+                                    .onFailure { t -> externalMessage = "Clipboard error: ${t.readableMessage()}" }
+                            },
+                        )
+                    }
+                    externalMessage?.let { message ->
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color(0xFFB0B0B0),
+                        )
+                    }
+                }
+
+                frame != null -> Image(
+                    bitmap = frame!!,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
+                )
+
+                else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(color = Color.White)
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "Opening stream…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        if (errorMessage == null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                val active = controller
+                WhiteButton(
+                    text = when {
+                        ended -> "Replay"
+                        paused -> "Play"
+                        else -> "Pause"
+                    },
+                    onClick = {
+                        if (ended) {
+                            ended = false
+                            paused = false
+                            active?.replay()
+                        } else {
+                            val next = !paused
+                            paused = next
+                            active?.setPaused(next)
+                        }
+                    },
+                )
+                Text(
+                    text = formatPlaybackTime(position),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Slider(
+                    value = sliderValue.coerceIn(0f, sliderMax),
+                    onValueChange = { value ->
+                        seeking = true
+                        seekPosition = value.toDouble()
+                    },
+                    onValueChangeFinished = {
+                        seeking = false
+                        active?.seekTo(seekPosition)
+                    },
+                    valueRange = 0f..sliderMax,
+                    enabled = duration > 0.0,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = formatPlaybackTime(duration),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "Vol",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Slider(
+                    value = volume.toFloat().coerceIn(0f, 100f),
+                    onValueChange = { value ->
+                        volume = value.toDouble()
+                        active?.setVolume(value.toInt())
+                    },
+                    valueRange = 0f..100f,
+                    modifier = Modifier.width(120.dp),
+                )
+            }
+        }
+    }
+}
+
+internal fun formatPlaybackTime(seconds: Double): String {
+    val total = seconds.coerceAtLeast(0.0).toLong()
+    val hours = total / 3600
+    val minutes = (total % 3600) / 60
+    val secs = total % 60
+    return if (hours > 0) {
+        "%d:%02d:%02d".format(hours, minutes, secs)
+    } else {
+        "%02d:%02d".format(minutes, secs)
+    }
+}

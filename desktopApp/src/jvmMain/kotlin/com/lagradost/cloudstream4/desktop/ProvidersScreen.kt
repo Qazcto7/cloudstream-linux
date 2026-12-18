@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,6 +84,7 @@ fun ProvidersScreen(pluginManager: JvmPluginManager) {
         APIHolder.apis.withLock { APIHolder.apis.toList() }
     }
     var selectedKey by remember { mutableStateOf<String?>(null) }
+    var activePlayback by remember { mutableStateOf<PlaybackRequest?>(null) }
     LaunchedEffect(providers) {
         if (selectedKey == null || providers.none { it.providerKey() == selectedKey }) {
             selectedKey = providers.firstOrNull()?.providerKey()
@@ -90,60 +92,89 @@ fun ProvidersScreen(pluginManager: JvmPluginManager) {
     }
     val selected = providers.firstOrNull { it.providerKey() == selectedKey }
 
-    Column(modifier = Modifier.fillMaxSize().padding(28.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Providers",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = "Browse and search providers loaded from your extensions.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().padding(28.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Providers",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "Browse and search providers loaded from your extensions.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
-        }
-        Spacer(Modifier.height(20.dp))
-        Row(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            ProviderListPanel(
-                providers = providers,
-                selectedKey = selectedKey,
-                failures = pluginState.failures,
-                onSelect = { selectedKey = it },
-                modifier = Modifier.width(290.dp).fillMaxHeight(),
-            )
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                contentColor = MaterialTheme.colorScheme.onBackground,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.weight(1f).fillMaxHeight(),
+            Spacer(Modifier.height(20.dp))
+            Row(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-                if (selected == null) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = "No provider selected",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = "Install an extension from the Extensions tab to get started.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                ProviderListPanel(
+                    providers = providers,
+                    selectedKey = selectedKey,
+                    failures = pluginState.failures,
+                    onSelect = { selectedKey = it },
+                    modifier = Modifier.width(290.dp).fillMaxHeight(),
+                )
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onBackground,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                ) {
+                    if (selected == null) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = "No provider selected",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = "Install an extension from the Extensions tab to get started.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    } else {
+                        key(selected.providerKey()) {
+                            ProviderBrowser(
+                                provider = selected,
+                                onPlayLink = { link, title ->
+                                    activePlayback = PlaybackRequest(link, title)
+                                },
                             )
                         }
                     }
-                } else {
-                    key(selected.providerKey()) {
-                        ProviderBrowser(selected)
-                    }
                 }
+            }
+        }
+
+        val playback = activePlayback
+        if (playback != null) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                awaitPointerEvent().changes.forEach { it.consume() }
+                            }
+                        }
+                    },
+                color = MaterialTheme.colorScheme.background,
+                contentColor = MaterialTheme.colorScheme.onBackground,
+            ) {
+                EmbeddedPlayerScreen(
+                    request = playback,
+                    onClose = { activePlayback = null },
+                )
             }
         }
     }
@@ -271,7 +302,10 @@ private fun ProviderRow(
 }
 
 @Composable
-private fun ProviderBrowser(provider: MainAPI) {
+private fun ProviderBrowser(
+    provider: MainAPI,
+    onPlayLink: (ExtractorLink, String) -> Unit,
+) {
     val scope = rememberCoroutineScope()
     val hasHome = remember(provider) {
         provider.hasMainPage && provider.mainPage.any { it.data.isNotBlank() }
@@ -451,6 +485,7 @@ private fun ProviderBrowser(provider: MainAPI) {
                             response = current.response,
                             provider = provider,
                             scope = scope,
+                            onPlayLink = onPlayLink,
                         )
                     }
                 }
@@ -652,6 +687,7 @@ private fun DetailPane(
     response: LoadResponse,
     provider: MainAPI,
     scope: CoroutineScope,
+    onPlayLink: (ExtractorLink, String) -> Unit,
 ) {
     var resolving by remember { mutableStateOf<String?>(null) }
     var activeLabel by remember { mutableStateOf<String?>(null) }
@@ -827,6 +863,12 @@ private fun DetailPane(
         items(links) { link ->
             LinkCard(
                 link = link,
+                onPlayInApp = {
+                    onPlayLink(
+                        link,
+                        listOfNotNull(response.name, activeLabel).joinToString(" · "),
+                    )
+                },
                 onPlay = {
                     ExternalPlayer.play(link).onSuccess {
                         playerMessage = "Opened in ${if (ExternalPlayer.mpvPath != null) "mpv" else "VLC"}"
@@ -866,6 +908,7 @@ private fun DetailPane(
 @Composable
 private fun LinkCard(
     link: ExtractorLink,
+    onPlayInApp: () -> Unit,
     onPlay: () -> Unit,
     onCopy: () -> Unit,
     onOpen: () -> Unit,
@@ -907,7 +950,9 @@ private fun LinkCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (ExternalPlayer.mpvPath != null) {
+                if (LibMpv.isAvailable) {
+                    WhiteButton(text = "Play", onClick = onPlayInApp)
+                } else if (ExternalPlayer.mpvPath != null) {
                     WhiteButton(text = "Play in mpv", onClick = onPlay)
                 } else if (ExternalPlayer.vlcPath != null) {
                     WhiteButton(text = "Play in VLC", onClick = onPlay)

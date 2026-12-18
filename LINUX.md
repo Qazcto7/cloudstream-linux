@@ -19,23 +19,33 @@ Working:
   `~/.cache/cloudstream/plugin-jars`) and loaded with a parent-first
   `URLClassLoader`; providers register into the shared `APIHolder`
 - Providers screen: pick a loaded provider, load its home page, search, open
-  details, pick episodes/movies, resolve links and open them in mpv (preferred),
-  VLC, the browser or copy the URL
+  details, pick episodes/movies, resolve links and play them
+- **Embedded player**: links play inside the app window through libmpv's software
+  render API (JNA bindings, `vo=libmpv`, headers/referer forwarded) with play/pause,
+  seek slider, volume and replay; embedded mpv/VLC/browser/copy-URL fallback remains
+- **Android compatibility layer**: stubs for `android.content.Context`,
+  `SharedPreferences`, `Resources`, `android.util.Log`, `Base64`, `android.net.Uri`,
+  `android.text.Html/TextUtils`, `Build`, `Environment`, `Looper`/`Handler`,
+  `Toast`, `CookieManager` and the Android `Plugin` base class, so extensions that
+  extend `Plugin` or touch common Android helpers load on the JVM
 - XDG-aware paths (config / data / cache)
 - `.deb` packaging (`packageDeb`) and app image (`createDistributable`)
 
 Not implemented yet:
 
-- Plugins that depend on Android framework APIs (e.g. Android `Plugin` subclasses
-  with resources/Context) — these fail to load and are listed under "Plugin errors"
-- Embedded video playback inside the app window (external player is used)
+- Full Android framework emulation (WebView-backed resolvers, bundled extension
+  resources/`getString`, Android UI classes) — unsupported calls fail at runtime and
+  are reported under "Plugin errors" when they happen during load
 - Downloading/offline media and sync providers
 - Android-style shortcode resolution (`!name`, `cutt.ly`) for repository URLs
 
 ## Build and run
 
-Requirements: JDK 17+ (JDK 21 recommended), an X11 or Wayland session and,
-optionally, `mpv` or `vlc` for playing resolved streams.
+Requirements: JDK 17+ (JDK 21 recommended) and an X11 or Wayland session.
+For the embedded player install `mpv` (which provides `libmpv.so`); without
+`libmpv` the app falls back to launching an external `mpv` or `vlc` window.
+`xdg-open` is used for opening links in the browser and `ffmpeg` is only needed
+for the optional local video integration test.
 
 ```bash
 ./gradlew :desktopApp:run
@@ -84,4 +94,9 @@ Override the preferences file with `-Dcloudstream.preferences.file=/path/to/file
 - `desktopApp/src/jvmMain/kotlin/com/lagradost/cloudstream4/Main.kt` — window entry point
 - `desktopApp/src/jvmMain/kotlin/com/lagradost/cloudstream4/desktop/` — app shell,
   settings, about, extensions and providers screens, `JvmRepositoryManager`,
-  `JvmPluginManager` (DEX → JVM plugin loader) and `ExternalPlayer` for the desktop target
+  `JvmPluginManager` (DEX → JVM plugin loader), `LibMpv`/`MpvController` +
+  `EmbeddedPlayerScreen` and `ExternalPlayer` for the desktop target
+- `desktopApp/src/jvmMain/kotlin/android/` — desktop stubs for common Android
+  framework APIs used by extensions
+- `desktopApp/src/jvmMain/kotlin/com/lagradost/cloudstream3/plugins/Plugin.kt` —
+  desktop counterpart of the Android `Plugin` base class
