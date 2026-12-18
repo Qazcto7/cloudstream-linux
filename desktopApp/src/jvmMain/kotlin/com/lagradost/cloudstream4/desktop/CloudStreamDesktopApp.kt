@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +33,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowState
 import com.lagradost.cloudstream3.network.DesktopNetwork
 import com.lagradost.cloudstream4.compose.LocalFocusOutlineDefault
 import com.lagradost.cloudstream4.generated.resources.Res
@@ -68,7 +71,7 @@ private fun DesktopDestination.label(strings: DesktopStrings): String = when (th
 }
 
 @Composable
-fun CloudStreamDesktopApp() {
+fun CloudStreamDesktopApp(windowState: WindowState? = null) {
     val settings = rememberAppSettings()
     val themePreference by settings.ui.theme.collectAsState()
     val primaryColorPreference by settings.ui.primaryColor.collectAsState()
@@ -119,10 +122,37 @@ fun CloudStreamDesktopApp() {
     var playerFullscreen by remember { mutableStateOf(false) }
     var activePlayback by remember { mutableStateOf<PlaybackRequest?>(null) }
     var pendingOpenRequest by remember { mutableStateOf<LibraryOpenRequest?>(null) }
+    var previousPlacement by remember { mutableStateOf(WindowPlacement.Floating) }
     LaunchedEffect(activePlayback?.link?.url) {
         if (activePlayback != null) {
             playerFullscreen = true
         }
+    }
+    LaunchedEffect(playerFullscreen) {
+        val state = windowState ?: return@LaunchedEffect
+        if (playerFullscreen) {
+            if (state.placement != WindowPlacement.Fullscreen) {
+                previousPlacement = state.placement
+            }
+            state.placement = WindowPlacement.Fullscreen
+        } else if (state.placement == WindowPlacement.Fullscreen) {
+            state.placement = if (previousPlacement == WindowPlacement.Fullscreen) {
+                WindowPlacement.Floating
+            } else {
+                previousPlacement
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        PlaybackShortcuts.commands.collect { command ->
+            if (command == PlaybackCommand.ExitFullscreen && activePlayback != null) {
+                playerFullscreen = false
+            }
+        }
+    }
+    SideEffect {
+        PlaybackShortcuts.isPlayerActive = activePlayback != null
+        PlaybackShortcuts.isFullscreen = activePlayback != null && playerFullscreen
     }
 
     CloudStreamTheme(mode = themeMode, primaryColor = primaryColor) {

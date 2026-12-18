@@ -34,10 +34,10 @@ Working:
   (also applies to Discord Rich Presence status text); provider content titles
   and category names are translated to the selected UI language via a cached
   Google Translate web request
-- **Fullscreen playback**: the application window stays windowed; starting a video
-  expands the player edge-to-edge inside the app window (bottom navigation hidden)
-  and restores the normal view on close; a Fullscreen/Exit fullscreen button is
-  still available from the player overlay
+- **Fullscreen playback**: starting a video expands the player edge-to-edge and
+  switches the application window to fullscreen together with the video; pressing
+  Esc or the Exit fullscreen button restores both the player and the window to
+  their previous windowed state (the player stays open). Space toggles pause/resume
 - **NSFW / +18 support**: enabling Settings → Extensions & providers → Show NSFW
   providers includes 18+ plugins/providers (for example the `Cs-GizliKeyif` repo)
 - **Correct video colors**: libmpv frames are rendered with RGB0 (RGBX) ordering

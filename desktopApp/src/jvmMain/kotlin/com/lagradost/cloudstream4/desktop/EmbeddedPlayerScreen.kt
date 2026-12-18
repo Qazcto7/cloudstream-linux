@@ -167,6 +167,32 @@ fun EmbeddedPlayerScreen(
         }
     }
 
+    LaunchedEffect(controller) {
+        PlaybackShortcuts.commands.collect { command ->
+            when (command) {
+                PlaybackCommand.TogglePause -> {
+                    val active = controller ?: return@collect
+                    controlsVisible = true
+                    interactionTick++
+                    if (ended) {
+                        ended = false
+                        paused = false
+                        active.replay()
+                    } else {
+                        val next = !paused
+                        paused = next
+                        active.setPaused(next)
+                    }
+                }
+
+                PlaybackCommand.ExitFullscreen -> {
+                    controlsVisible = true
+                    interactionTick++
+                }
+            }
+        }
+    }
+
     LaunchedEffect(controller, frame != null) {
         if (controller != null && frame == null) {
             delay(30_000)
