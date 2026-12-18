@@ -20,6 +20,14 @@ Working:
   translated from DEX to JVM jars with dex2jar (cached by content hash under
   `~/.cache/cloudstream/plugin-jars`) and loaded with a parent-first
   `URLClassLoader`; providers register into the shared `APIHolder`
+- **Mobile-style UI**: bottom navigation bar, provider switcher pill, hero banner
+  with backdrop/poster, horizontal poster rows, search results poster grid and
+  poster/backdrop detail pages; images are loaded asynchronously and cached under
+  `~/.cache/cloudstream/images`
+- **Discord Rich Presence**: optional RPC activity over Discord's Unix IPC socket
+  ("Browsing …" while navigating, movie/episode title, pause state, progress and
+  poster while playing); configure/toggle in Settings → Discord (default app ID
+  `1534799947826991266`, can be replaced with a custom Discord Application ID)
 - Providers screen: pick a loaded provider, load its home page, search, open
   details, pick episodes/movies, resolve links and play them
 - **Embedded player**: links play inside the app window through libmpv's software

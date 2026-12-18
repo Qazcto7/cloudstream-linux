@@ -1,27 +1,34 @@
 package com.lagradost.cloudstream4.desktop
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,8 +45,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,22 +72,26 @@ import com.lagradost.cloudstream3.utils.Qualities
 import com.lagradost.cloudstream4.compose.BlackButton
 import com.lagradost.cloudstream4.compose.BlackTextField
 import com.lagradost.cloudstream4.compose.WhiteButton
+import com.lagradost.cloudstream4.generated.resources.Res
+import com.lagradost.cloudstream4.generated.resources.arrow_downward
+import com.lagradost.cloudstream4.generated.resources.default_icon
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import org.jetbrains.compose.resources.painterResource
 import java.util.Collections
 
 private sealed interface ProviderPane {
     data object Home : ProviderPane
     data class Results(val query: String, val results: List<SearchResponse>) : ProviderPane
-    data class Detail(val response: LoadResponse) : ProviderPane
+    data class Detail(val response: LoadResponse, val autoPlay: Boolean = false) : ProviderPane
 }
 
 private fun MainAPI.providerKey(): String = "$name|${sourcePlugin ?: mainUrl}"
 
 @Composable
-fun ProvidersScreen(pluginManager: JvmPluginManager) {
+fun ProvidersScreen(pluginManager: JvmPluginManager, discordRpc: DiscordRpcManager) {
     val pluginState by pluginManager.state.collectAsState()
     val providers = remember(pluginState) {
         APIHolder.apis.withLock { APIHolder.apis.toList() }
@@ -93,65 +106,24 @@ fun ProvidersScreen(pluginManager: JvmPluginManager) {
     val selected = providers.firstOrNull { it.providerKey() == selectedKey }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize().padding(28.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Providers",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+        ) {
+            if (selected == null) {
+                EmptyProvidersPane(pluginState.failures)
+            } else {
+                key(selected.providerKey()) {
+                    ProviderBrowser(
+                        provider = selected,
+                        providers = providers,
+                        failures = pluginState.failures,
+                        onSelectProvider = { selectedKey = it.providerKey() },
+                        onPlayLink = { link, title, posterUrl, isLive ->
+                            activePlayback = PlaybackRequest(link, title, posterUrl, isLive)
+                        },
                     )
-                    Text(
-                        text = "Browse and search providers loaded from your extensions.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            Spacer(Modifier.height(20.dp))
-            Row(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
-            ) {
-                ProviderListPanel(
-                    providers = providers,
-                    selectedKey = selectedKey,
-                    failures = pluginState.failures,
-                    onSelect = { selectedKey = it },
-                    modifier = Modifier.width(290.dp).fillMaxHeight(),
-                )
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    contentColor = MaterialTheme.colorScheme.onBackground,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                ) {
-                    if (selected == null) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = "No provider selected",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    text = "Install an extension from the Extensions tab to get started.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    } else {
-                        key(selected.providerKey()) {
-                            ProviderBrowser(
-                                provider = selected,
-                                onPlayLink = { link, title ->
-                                    activePlayback = PlaybackRequest(link, title)
-                                },
-                            )
-                        }
-                    }
                 }
             }
         }
@@ -173,6 +145,7 @@ fun ProvidersScreen(pluginManager: JvmPluginManager) {
             ) {
                 EmbeddedPlayerScreen(
                     request = playback,
+                    discordRpc = discordRpc,
                     onClose = { activePlayback = null },
                 )
             }
@@ -181,79 +154,51 @@ fun ProvidersScreen(pluginManager: JvmPluginManager) {
 }
 
 @Composable
-private fun ProviderListPanel(
-    providers: List<MainAPI>,
-    selectedKey: String?,
-    failures: List<PluginLoadFailure>,
-    onSelect: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier
-            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp))
-            .padding(14.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "Loaded providers",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
+private fun EmptyProvidersPane(failures: List<PluginLoadFailure>) {
+    Box(modifier = Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Image(
+                painter = painterResource(Res.drawable.default_icon),
+                contentDescription = null,
+                modifier = Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)),
             )
+            Spacer(Modifier.height(16.dp))
             Text(
-                text = "${providers.size}",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = "Henüz sağlayıcı yok",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
             )
-        }
-        Spacer(Modifier.height(10.dp))
-        if (providers.isEmpty()) {
+            Spacer(Modifier.height(8.dp))
             Text(
-                text = "No providers loaded. Install an extension and check the plugin errors below.",
+                text = "Eklentiler sekmesinden bir repo ekleyip sağlayıcıları yükleyebilirsin.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                items(providers, key = { it.providerKey() }) { provider ->
-                    ProviderRow(
-                        provider = provider,
-                        selected = provider.providerKey() == selectedKey,
-                        onClick = { onSelect(provider.providerKey()) },
-                    )
-                }
-            }
-        }
-        if (failures.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = "Plugin errors",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.error,
-            )
-            Spacer(Modifier.height(4.dp))
-            LazyColumn(
-                modifier = Modifier.heightIn(max = 160.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                items(failures, key = { it.sourceFile.toString() }) { failure ->
-                    Column {
-                        Text(
-                            text = failure.sourceFile.fileName.toString(),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Text(
-                            text = failure.message,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.error,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+            if (failures.isNotEmpty()) {
+                Spacer(Modifier.height(20.dp))
+                Text(
+                    text = "Eklenti hataları",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                Spacer(Modifier.height(6.dp))
+                LazyColumn(modifier = Modifier.widthIn(max = 520.dp)) {
+                    items(failures, key = { it.sourceFile.toString() }) { failure ->
+                        Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                            Text(
+                                text = failure.sourceFile.fileName.toString(),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                text = failure.message,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }
@@ -262,49 +207,12 @@ private fun ProviderListPanel(
 }
 
 @Composable
-private fun ProviderRow(
-    provider: MainAPI,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Surface(
-        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-        contentColor = if (selected) Color.White else MaterialTheme.colorScheme.onBackground,
-        shape = RoundedCornerShape(10.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick),
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Text(
-                text = provider.name,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val secondary = if (selected) {
-                Color.White.copy(alpha = 0.8f)
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            }
-            val types = provider.supportedTypes.joinToString("/") { it.name }
-            Text(
-                text = listOf(provider.lang, types).filter { it.isNotBlank() }.joinToString(" · "),
-                style = MaterialTheme.typography.labelSmall,
-                color = secondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
 private fun ProviderBrowser(
     provider: MainAPI,
-    onPlayLink: (ExtractorLink, String) -> Unit,
+    providers: List<MainAPI>,
+    failures: List<PluginLoadFailure>,
+    onSelectProvider: (MainAPI) -> Unit,
+    onPlayLink: (ExtractorLink, String, String?, Boolean) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val hasHome = remember(provider) {
@@ -313,25 +221,38 @@ private fun ProviderBrowser(
     var pane by remember { mutableStateOf<ProviderPane>(ProviderPane.Home) }
     val backStack = remember { mutableStateListOf<ProviderPane>() }
     var homeSections by remember { mutableStateOf<List<HomePageList>?>(null) }
+    var heroItem by remember { mutableStateOf<SearchResponse?>(null) }
+    var heroDetail by remember { mutableStateOf<LoadResponse?>(null) }
     var loading by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
+    var providerMenuOpen by remember { mutableStateOf(false) }
 
     fun loadHome() {
         if (!hasHome) return
         val data = provider.mainPage.firstOrNull { it.data.isNotBlank() } ?: return
         val request = MainPageRequest(data.name, data.data, data.horizontalImages)
         scope.launch {
-            loading = "Loading ${provider.name}…"
+            loading = "Ana sayfa yükleniyor…"
             error = null
             runCatching {
                 withTimeoutMessage(90_000) { provider.getMainPage(1, request) }
             }.onSuccess { response ->
                 loading = null
                 if (response == null) {
-                    error = "Provider returned an empty home page."
+                    error = "Sağlayıcı ana sayfa döndürmedi."
                 } else {
                     homeSections = response.items
+                    val featured = response.items.firstOrNull { it.list.isNotEmpty() }?.list?.firstOrNull()
+                    heroItem = featured
+                    heroDetail = null
+                    if (featured != null) {
+                        scope.launch {
+                            heroDetail = runCatching {
+                                withTimeoutMessage(60_000) { provider.load(featured.url) }
+                            }.getOrNull()
+                        }
+                    }
                 }
             }.onFailure { t ->
                 loading = null
@@ -348,7 +269,7 @@ private fun ProviderBrowser(
         val q = rawQuery.trim()
         if (q.isEmpty()) return
         scope.launch {
-            loading = "Searching ${provider.name}…"
+            loading = "Aranıyor…"
             error = null
             runCatching {
                 withTimeoutMessage(90_000) { provider.search(q, 1) }
@@ -356,7 +277,7 @@ private fun ProviderBrowser(
                 loading = null
                 backStack.clear()
                 pane = ProviderPane.Results(q, response?.items ?: emptyList())
-                if (response == null) error = "No response from provider."
+                if (response == null) error = "Sağlayıcıdan yanıt gelmedi."
             }.onFailure { t ->
                 loading = null
                 error = t.readableMessage()
@@ -364,19 +285,19 @@ private fun ProviderBrowser(
         }
     }
 
-    fun openDetail(item: SearchResponse) {
+    fun openDetail(item: SearchResponse, autoPlay: Boolean = false) {
         scope.launch {
-            loading = "Loading ${item.name}…"
+            loading = "Yükleniyor: ${item.name}"
             error = null
             runCatching {
                 withTimeoutMessage(90_000) { provider.load(item.url) }
             }.onSuccess { response ->
                 loading = null
                 if (response == null) {
-                    error = "Provider returned no details."
+                    error = "Detay bilgisi alınamadı."
                 } else {
                     if (pane !is ProviderPane.Detail) backStack.add(pane)
-                    pane = ProviderPane.Detail(response)
+                    pane = ProviderPane.Detail(response, autoPlay)
                 }
             }.onFailure { t ->
                 loading = null
@@ -390,36 +311,86 @@ private fun ProviderBrowser(
         error = null
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = provider.name,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "${provider.mainUrl} · ${provider.lang}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (pane !is ProviderPane.Home) {
-                BlackButton(text = "Back", onClick = { goBack() })
-            }
-        }
-        Spacer(Modifier.height(12.dp))
+    Column(modifier = Modifier.fillMaxSize()) {
         Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            Box {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onBackground,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable { providerMenuOpen = true },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 8.dp, end = 10.dp, top = 7.dp, bottom = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Image(
+                            painter = painterResource(Res.drawable.default_icon),
+                            contentDescription = null,
+                            modifier = Modifier.size(24.dp).clip(RoundedCornerShape(7.dp)),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = provider.name,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 150.dp),
+                        )
+                        Spacer(Modifier.width(2.dp))
+                        Image(
+                            painter = painterResource(Res.drawable.arrow_downward),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+                DropdownMenu(
+                    expanded = providerMenuOpen,
+                    onDismissRequest = { providerMenuOpen = false },
+                ) {
+                    providers.forEach { item ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = item.name,
+                                    fontWeight = if (item.providerKey() == provider.providerKey()) {
+                                        FontWeight.Bold
+                                    } else {
+                                        FontWeight.Normal
+                                    },
+                                )
+                            },
+                            onClick = {
+                                providerMenuOpen = false
+                                if (item.providerKey() != provider.providerKey()) onSelectProvider(item)
+                            },
+                        )
+                    }
+                    if (failures.isNotEmpty()) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "${failures.size} eklenti hatası",
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            },
+                            onClick = {},
+                            enabled = false,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.width(10.dp))
             BlackTextField(
                 value = query,
-                placeHolder = "Search ${provider.name}",
+                placeHolder = "Film veya dizi ara...",
                 modifier = Modifier.weight(1f),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -428,20 +399,37 @@ private fun ProviderBrowser(
                 }),
                 onValueChange = { query = it },
             )
+            Spacer(Modifier.width(8.dp))
             WhiteButton(
-                text = "Search",
+                text = "Ara",
                 onClick = { if (query.isNotBlank()) runSearch(query) },
             )
         }
-        Spacer(Modifier.height(10.dp))
+
+        if (pane !is ProviderPane.Home) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                BlackButton(text = "Geri", onClick = { goBack() })
+                if (pane is ProviderPane.Results) {
+                    BlackButton(
+                        text = "Ana Sayfa",
+                        onClick = { backStack.clear(); pane = ProviderPane.Home; error = null },
+                    )
+                }
+            }
+        }
+
         error?.let { message ->
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -451,15 +439,15 @@ private fun ProviderBrowser(
                         modifier = Modifier.weight(1f),
                     )
                     Text(
-                        text = "Dismiss",
+                        text = "Kapat",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.clickable { error = null }.padding(6.dp),
                     )
                 }
             }
-            Spacer(Modifier.height(8.dp))
         }
+
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             val currentLoading = loading
             if (currentLoading != null) {
@@ -470,7 +458,10 @@ private fun ProviderBrowser(
                         provider = provider,
                         hasHome = hasHome,
                         sections = homeSections,
-                        onItemClick = ::openDetail,
+                        heroItem = heroItem,
+                        heroDetail = heroDetail,
+                        onItemClick = { openDetail(it) },
+                        onPlayHero = { openDetail(it, autoPlay = true) },
                         onReloadHome = ::loadHome,
                     )
 
@@ -485,6 +476,7 @@ private fun ProviderBrowser(
                             response = current.response,
                             provider = provider,
                             scope = scope,
+                            autoPlay = current.autoPlay,
                             onPlayLink = onPlayLink,
                         )
                     }
@@ -499,7 +491,7 @@ private fun LoadingPane(message: String) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             CircularProgressIndicator(
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(30.dp),
                 color = MaterialTheme.colorScheme.primary,
             )
             Spacer(Modifier.height(12.dp))
@@ -517,52 +509,238 @@ private fun HomePane(
     provider: MainAPI,
     hasHome: Boolean,
     sections: List<HomePageList>?,
+    heroItem: SearchResponse?,
+    heroDetail: LoadResponse?,
     onItemClick: (SearchResponse) -> Unit,
+    onPlayHero: (SearchResponse) -> Unit,
     onReloadHome: () -> Unit,
 ) {
     if (sections == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Image(
+                    painter = painterResource(Res.drawable.default_icon),
+                    contentDescription = null,
+                    modifier = Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)),
+                )
+                Spacer(Modifier.height(12.dp))
                 Text(
-                    text = if (hasHome) "Home page not loaded" else "Search ${provider.name} to start watching",
+                    text = if (hasHome) "Ana sayfa yükleniyor…" else "İzlemek için ara",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "Use the search bar above to find movies, series and live streams.",
+                    text = "Yukarıdaki arama çubuğuyla film, dizi ve canlı yayın bulabilirsin.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (hasHome) {
-                    Spacer(Modifier.height(12.dp))
-                    WhiteButton(text = "Load home", onClick = onReloadHome)
+                    Spacer(Modifier.height(14.dp))
+                    WhiteButton(text = "Ana sayfayı yükle", onClick = onReloadHome)
                 }
             }
         }
     } else if (sections.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
-                text = "Home page is empty.",
+                text = "Ana sayfa boş.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     } else {
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            sections.forEach { section ->
-                item {
-                    Text(
-                        text = section.name.ifBlank { "Latest" },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 24.dp),
+        ) {
+            if (heroItem != null) {
+                item(key = "hero") {
+                    HeroBanner(
+                        item = heroItem,
+                        detail = heroDetail,
+                        onClick = { onItemClick(heroItem) },
+                        onPlay = { onPlayHero(heroItem) },
                     )
                 }
-                items(section.list) { item ->
-                    SearchResultCard(item = item, onClick = { onItemClick(item) })
+            }
+            sections.forEach { section ->
+                if (section.list.isNotEmpty()) {
+                    item(key = "header-${section.name}") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = section.name.ifBlank { "Latest" },
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                    item(key = "row-${section.name}") {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 20.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            items(section.list) { item ->
+                                PosterCard(
+                                    item = item,
+                                    onClick = { onItemClick(item) },
+                                    modifier = Modifier.width(148.dp),
+                                )
+                            }
+                        }
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun HeroBanner(
+    item: SearchResponse,
+    detail: LoadResponse?,
+    onClick: () -> Unit,
+    onPlay: () -> Unit,
+) {
+    val backdrop = detail?.backgroundPosterUrl ?: detail?.posterUrl ?: item.posterUrl
+    val headers = detail?.posterHeaders ?: item.posterHeaders
+    val title = detail?.name ?: item.name
+    val tags = detail?.tags?.takeIf { it.isNotEmpty() } ?: buildList {
+        item.type?.let { add(it.name) }
+        (item as? MovieSearchResponse)?.year?.let { add(it.toString()) }
+        (item as? TvSeriesSearchResponse)?.year?.let { add(it.toString()) }
+        item.quality?.let { add(it.name) }
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .height(380.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .clickable(onClick = onClick),
+    ) {
+        NetworkImage(
+            url = backdrop,
+            headers = headers,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop,
+            contentDescription = title,
+        )
+        Box(
+            modifier = Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color(0x22000000),
+                        Color(0x55000000),
+                        Color(0xF2000000),
+                    )
+                )
+            )
+        )
+        Column(
+            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(20.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = Color.White,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (tags.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = tags.joinToString(" • "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color(0xFFE0E0E0),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                WhiteButton(text = "Oynat", onClick = onPlay)
+                BlackButton(text = "Bilgi", onClick = onClick)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PosterCard(
+    item: SearchResponse,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .clip(RoundedCornerShape(14.dp)),
+        ) {
+            NetworkImage(
+                url = item.posterUrl,
+                headers = item.posterHeaders,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+                contentDescription = item.name,
+            )
+            val badge = buildList {
+                (item as? MovieSearchResponse)?.year?.let { add(it.toString()) }
+                (item as? TvSeriesSearchResponse)?.let { series ->
+                    series.year?.let { add(it.toString()) }
+                    series.episodes?.let { add("$it Bölüm") }
+                }
+            }.joinToString(" • ")
+            if (badge.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color(0xCC000000))
+                            )
+                        )
+                        .padding(8.dp),
+                ) {
+                    Text(
+                        text = badge,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = item.name,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        item.type?.let { type ->
+            Text(
+                text = type.name,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
         }
     }
 }
@@ -573,76 +751,37 @@ private fun ResultsPane(
     results: List<SearchResponse>,
     onItemClick: (SearchResponse) -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Text(
-            text = if (results.size == 1) "1 result for \"$query\"" else "${results.size} results for \"$query\"",
+            text = "\"$query\" için ${results.size} sonuç",
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
         if (results.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    text = "No results.",
+                    text = "Sonuç bulunamadı.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(results) { item ->
-                    SearchResultCard(item = item, onClick = { onItemClick(item) })
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SearchResultCard(item: SearchResponse, onClick: () -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        contentColor = MaterialTheme.colorScheme.onBackground,
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = item.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val meta = buildList {
-                    item.type?.let { add(it.name) }
-                    (item as? MovieSearchResponse)?.year?.let { add(it.toString()) }
-                    (item as? TvSeriesSearchResponse)?.let { series ->
-                        series.year?.let { add(it.toString()) }
-                        series.episodes?.let { add("$it episodes") }
-                    }
-                    item.quality?.let { add(it.name) }
-                }.joinToString(" · ")
-                if (meta.isNotEmpty()) {
-                    Text(
-                        text = meta,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 140.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(bottom = 24.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                gridItems(results) { item ->
+                    PosterCard(
+                        item = item,
+                        onClick = { onItemClick(item) },
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
-            Text(
-                text = "Details",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
         }
     }
 }
@@ -650,8 +789,8 @@ private fun SearchResultCard(item: SearchResponse, onClick: () -> Unit) {
 private data class PlayableEntry(val label: String, val data: String)
 
 private fun LoadResponse.playableEntries(): List<PlayableEntry> = when (this) {
-    is MovieLoadResponse -> listOf(PlayableEntry("Play movie", dataUrl))
-    is LiveStreamLoadResponse -> listOf(PlayableEntry("Play live stream", dataUrl))
+    is MovieLoadResponse -> listOf(PlayableEntry("Filmi oynat", dataUrl))
+    is LiveStreamLoadResponse -> listOf(PlayableEntry("Canlı yayını aç", dataUrl))
     is TvSeriesLoadResponse -> episodes.mapIndexed { index, episode ->
         PlayableEntry(episodeLabel(episode, index), episode.data)
     }
@@ -672,9 +811,9 @@ private fun episodeLabel(episode: Episode, index: Int): String = buildString {
     if (season != null && number != null) {
         append("S${season}E$number")
     } else if (number != null) {
-        append("Episode $number")
+        append("Bölüm $number")
     } else {
-        append("Episode ${index + 1}")
+        append("Bölüm ${index + 1}")
     }
     episode.name?.takeIf { it.isNotBlank() }?.let {
         append(" · ")
@@ -687,7 +826,8 @@ private fun DetailPane(
     response: LoadResponse,
     provider: MainAPI,
     scope: CoroutineScope,
-    onPlayLink: (ExtractorLink, String) -> Unit,
+    autoPlay: Boolean,
+    onPlayLink: (ExtractorLink, String, String?, Boolean) -> Unit,
 ) {
     var resolving by remember { mutableStateOf<String?>(null) }
     var activeLabel by remember { mutableStateOf<String?>(null) }
@@ -695,7 +835,10 @@ private fun DetailPane(
     var links by remember { mutableStateOf<List<ExtractorLink>>(emptyList()) }
     var subtitleCount by remember { mutableStateOf(0) }
     var playerMessage by remember { mutableStateOf<String?>(null) }
+    var autoPlayed by remember { mutableStateOf(false) }
     val entries = remember(response) { response.playableEntries() }
+    val posterUrl = response.posterUrl ?: response.backgroundPosterUrl
+    val isLive = response is LiveStreamLoadResponse
 
     fun resolve(entry: PlayableEntry) {
         if (resolving != null) return
@@ -724,7 +867,7 @@ private fun DetailPane(
             subtitleCount = collectedSubtitles.size
             result.onSuccess { ok ->
                 if (links.isEmpty()) {
-                    resolveError = if (ok) "No playable links found." else "Provider did not return any links."
+                    resolveError = if (ok) "Oynatılabilir bağlantı bulunamadı." else "Sağlayıcı bağlantı döndürmedi."
                 }
             }.onFailure { t ->
                 resolveError = t.readableMessage()
@@ -732,54 +875,110 @@ private fun DetailPane(
         }
     }
 
+    LaunchedEffect(autoPlay, entries) {
+        if (autoPlay && !autoPlayed && resolving == null && links.isEmpty() && entries.isNotEmpty()) {
+            resolve(entries.first())
+        }
+    }
+
+    LaunchedEffect(autoPlay, links) {
+        if (autoPlay && !autoPlayed && links.isNotEmpty()) {
+            autoPlayed = true
+            onPlayLink(
+                links.first(),
+                listOfNotNull(response.name, activeLabel).joinToString(" · "),
+                posterUrl,
+                isLive,
+            )
+        }
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp))
-                    .padding(18.dp),
+                    .padding(horizontal = 16.dp)
+                    .height(300.dp)
+                    .clip(RoundedCornerShape(24.dp)),
             ) {
-                Text(
-                    text = response.name,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
+                NetworkImage(
+                    url = response.backgroundPosterUrl ?: response.posterUrl,
+                    headers = response.posterHeaders,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                    contentDescription = response.name,
                 )
-                val meta = buildList {
-                    add(response.type.name)
-                    response.year?.let { add(it.toString()) }
-                    response.duration?.let { add("$it min") }
-                    response.tags?.takeIf { it.isNotEmpty() }?.let { add(it.joinToString(", ")) }
-                }.joinToString(" · ")
-                if (meta.isNotBlank()) {
-                    Text(
-                        text = meta,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Box(
+                    modifier = Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color(0x33000000),
+                                Color.Transparent,
+                                Color(0xEE000000),
+                            )
+                        )
                     )
+                )
+                Column(
+                    modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(20.dp),
+                ) {
+                    Text(
+                        text = response.name,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val meta = buildList {
+                        add(response.type.name)
+                        response.year?.let { add(it.toString()) }
+                        response.duration?.let { add("$it dk") }
+                        response.tags?.takeIf { it.isNotEmpty() }?.let { add(it.joinToString(" • ")) }
+                    }.joinToString(" • ")
+                    if (meta.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = meta,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color(0xFFE0E0E0),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
-                response.plot?.takeIf { it.isNotBlank() }?.let { plot ->
-                    Spacer(Modifier.height(8.dp))
-                    Text(text = plot, style = MaterialTheme.typography.bodyMedium)
-                }
+            }
+        }
+        response.plot?.takeIf { it.isNotBlank() }?.let { plot ->
+            item {
+                Text(
+                    text = plot,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
             }
         }
         item {
             Text(
-                text = if (entries.size == 1) "Watch" else "Episodes",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
+                text = if (entries.size == 1) "İzle" else "Bölümler",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
         }
         if (entries.isEmpty()) {
             item {
                 Text(
-                    text = "This provider returned no playable entries for this item yet.",
+                    text = "Bu içerik için oynatılabilir bölüm bulunamadı.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp),
                 )
             }
         }
@@ -788,14 +987,15 @@ private fun DetailPane(
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 contentColor = MaterialTheme.colorScheme.onBackground,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .padding(horizontal = 16.dp)
+                    .clip(RoundedCornerShape(14.dp))
                     .clickable(enabled = resolving == null) { resolve(entry) },
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -813,14 +1013,15 @@ private fun DetailPane(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "Resolving…",
+                            text = "Çözülüyor…",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else {
                         Text(
-                            text = "Play",
+                            text = "Oynat",
                             style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
@@ -830,26 +1031,27 @@ private fun DetailPane(
         resolveError?.let { message ->
             item {
                 Text(
-                    text = "Link resolution failed: $message",
+                    text = "Bağlantı çözülemedi: $message",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 20.dp),
                 )
             }
         }
         if (links.isNotEmpty()) {
             item {
-                Column {
+                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
                     Text(
-                        text = "Links" + (activeLabel?.let { " · $it" } ?: ""),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        text = "Bağlantılar" + (activeLabel?.let { " · $it" } ?: ""),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
                     )
                     val extras = buildList {
-                        if (subtitleCount > 0) add("$subtitleCount subtitles found")
+                        if (subtitleCount > 0) add("$subtitleCount altyazı bulundu")
                         if (ExternalPlayer.mpvPath == null && ExternalPlayer.vlcPath == null) {
-                            add("Install mpv or VLC to play streams directly")
+                            add("Doğrudan oynatmak için mpv veya VLC kur")
                         }
-                    }.joinToString(" · ")
+                    }.joinToString(" • ")
                     if (extras.isNotBlank()) {
                         Text(
                             text = extras,
@@ -867,29 +1069,32 @@ private fun DetailPane(
                     onPlayLink(
                         link,
                         listOfNotNull(response.name, activeLabel).joinToString(" · "),
+                        posterUrl,
+                        isLive,
                     )
                 },
                 onPlay = {
                     ExternalPlayer.play(link).onSuccess {
-                        playerMessage = "Opened in ${if (ExternalPlayer.mpvPath != null) "mpv" else "VLC"}"
+                        playerMessage = "${if (ExternalPlayer.mpvPath != null) "mpv" else "VLC"} ile açıldı"
                     }.onFailure { t ->
-                        playerMessage = "Could not start player: ${t.readableMessage()}"
+                        playerMessage = "Oynatıcı başlatılamadı: ${t.readableMessage()}"
                     }
                 },
                 onCopy = {
                     ExternalPlayer.copyToClipboard(link.url).onSuccess {
-                        playerMessage = "URL copied to clipboard"
+                        playerMessage = "Bağlantı kopyalandı"
                     }.onFailure { t ->
-                        playerMessage = "Clipboard error: ${t.readableMessage()}"
+                        playerMessage = "Panoya kopyalanamadı: ${t.readableMessage()}"
                     }
                 },
                 onOpen = {
                     ExternalPlayer.openInBrowser(link.url).onSuccess {
-                        playerMessage = "Opened in browser"
+                        playerMessage = "Tarayıcıda açıldı"
                     }.onFailure { t ->
-                        playerMessage = "Could not open browser: ${t.readableMessage()}"
+                        playerMessage = "Tarayıcı açılamadı: ${t.readableMessage()}"
                     }
                 },
+                modifier = Modifier.padding(horizontal = 16.dp),
             )
         }
         playerMessage?.let { message ->
@@ -898,10 +1103,10 @@ private fun DetailPane(
                     text = message,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp),
                 )
             }
         }
-        item { Spacer(Modifier.height(8.dp)) }
     }
 }
 
@@ -912,12 +1117,13 @@ private fun LinkCard(
     onPlay: () -> Unit,
     onCopy: () -> Unit,
     onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
         contentColor = MaterialTheme.colorScheme.onBackground,
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
@@ -931,7 +1137,7 @@ private fun LinkCard(
                 if (link.source.isNotBlank()) add(link.source)
                 Qualities.getStringByInt(link.quality).takeIf { it.isNotBlank() }?.let { add(it) }
                 add(link.type.name)
-            }.joinToString(" · ")
+            }.joinToString(" • ")
             Text(
                 text = meta,
                 style = MaterialTheme.typography.labelMedium,
@@ -951,14 +1157,14 @@ private fun LinkCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (LibMpv.isAvailable) {
-                    WhiteButton(text = "Play", onClick = onPlayInApp)
+                    WhiteButton(text = "Oynat", onClick = onPlayInApp)
                 } else if (ExternalPlayer.mpvPath != null) {
-                    WhiteButton(text = "Play in mpv", onClick = onPlay)
+                    WhiteButton(text = "mpv ile Oynat", onClick = onPlay)
                 } else if (ExternalPlayer.vlcPath != null) {
-                    WhiteButton(text = "Play in VLC", onClick = onPlay)
+                    WhiteButton(text = "VLC ile Oynat", onClick = onPlay)
                 }
-                BlackButton(text = "Copy URL", onClick = onCopy)
-                BlackButton(text = "Open", onClick = onOpen)
+                BlackButton(text = "Kopyala", onClick = onCopy)
+                BlackButton(text = "Aç", onClick = onOpen)
             }
         }
     }
@@ -968,5 +1174,5 @@ private suspend fun <T> withTimeoutMessage(timeoutMs: Long, block: suspend () ->
     try {
         withTimeout(timeoutMs) { block() }
     } catch (_: TimeoutCancellationException) {
-        throw RuntimeException("Timed out after ${timeoutMs / 1000}s")
+        throw RuntimeException("Zaman aşımı (${timeoutMs / 1000} sn)")
     }

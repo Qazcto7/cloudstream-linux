@@ -44,11 +44,14 @@ import kotlin.math.max
 data class PlaybackRequest(
     val link: ExtractorLink,
     val title: String,
+    val posterUrl: String? = null,
+    val isLive: Boolean = false,
 )
 
 @Composable
 fun EmbeddedPlayerScreen(
     request: PlaybackRequest,
+    discordRpc: DiscordRpcManager,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -84,11 +87,20 @@ fun EmbeddedPlayerScreen(
         onDispose {
             controller?.release()
             controller = null
+            discordRpc.stopPlaying()
         }
     }
 
     LaunchedEffect(controller) {
         val active = controller ?: return@LaunchedEffect
+        discordRpc.updatePlaying(
+            title = request.title,
+            positionSec = 0,
+            durationSec = 0,
+            paused = false,
+            posterUrl = request.posterUrl,
+            live = request.isLive,
+        )
         while (true) {
             val snapshot = withContext(Dispatchers.IO) {
                 runCatching { active.snapshot() }.getOrNull()
@@ -101,6 +113,14 @@ fun EmbeddedPlayerScreen(
                 if (!seeking && snapshot.volume.isFinite()) {
                     volume = snapshot.volume
                 }
+                discordRpc.updatePlaying(
+                    title = request.title,
+                    positionSec = snapshot.position.toLong(),
+                    durationSec = snapshot.duration.toLong(),
+                    paused = snapshot.paused || snapshot.eof,
+                    posterUrl = request.posterUrl,
+                    live = request.isLive,
+                )
             }
             delay(250)
         }

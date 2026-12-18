@@ -59,6 +59,26 @@ fun SettingsScreen(settings: AppSettings) {
             ),
         ),
         Preference.PreferenceGroup(
+            title = "Discord",
+            preferenceItems = persistentListOf(
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = settings.discord.enabled,
+                    title = "Discord Rich Presence",
+                    subtitle = "Show what you are browsing and watching on Discord",
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = settings.discord.showBrowsing,
+                    title = "Show browsing status",
+                    subtitle = "Show the current CloudStream screen when nothing is playing",
+                ),
+                Preference.PreferenceItem.EditTextPreference(
+                    preference = settings.discord.clientId,
+                    title = "Discord Application ID",
+                    subtitle = "Used for Rich Presence (leave default or use your own Discord app)",
+                ),
+            ),
+        ),
+        Preference.PreferenceGroup(
             title = "Storage",
             preferenceItems = persistentListOf(
                 Preference.PreferenceItem.TextPreference(

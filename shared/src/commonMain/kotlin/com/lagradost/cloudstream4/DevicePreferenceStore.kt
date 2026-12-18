@@ -32,6 +32,13 @@ class AppSettings internal constructor(
     val updates = UpdatePreferences(preferences)
     val backup = BackupPreferences(preferences)
     val plugins = PluginPreferences(preferences)
+    val discord = DiscordPreferences(preferences)
+}
+
+class DiscordPreferences(preferences: PreferenceStore) {
+    val enabled = preferences.getBoolean("discord_rpc_enabled", true)
+    val showBrowsing = preferences.getBoolean("discord_rpc_show_browsing", true)
+    val clientId = preferences.getString("discord_rpc_client_id", "1534799947826991266")
 }
 
 class PluginPreferences(preferences: PreferenceStore) {

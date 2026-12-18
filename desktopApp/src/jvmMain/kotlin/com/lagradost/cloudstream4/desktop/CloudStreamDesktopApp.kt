@@ -1,25 +1,25 @@
 package com.lagradost.cloudstream4.desktop
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,8 +33,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.lagradost.cloudstream4.compose.LocalFocusOutlineDefault
 import com.lagradost.cloudstream4.generated.resources.Res
-import com.lagradost.cloudstream4.generated.resources.app_name
 import com.lagradost.cloudstream4.generated.resources.default_icon
+import com.lagradost.cloudstream4.generated.resources.ic_extensions
+import com.lagradost.cloudstream4.generated.resources.ic_home
+import com.lagradost.cloudstream4.generated.resources.ic_info
+import com.lagradost.cloudstream4.generated.resources.ic_settings
 import com.lagradost.cloudstream4.rememberAppSettings
 import com.lagradost.cloudstream4.theme.CloudStreamTheme
 import com.lagradost.cloudstream4.theme.perfToColor
@@ -42,14 +45,14 @@ import com.lagradost.cloudstream4.theme.perfToMode
 import com.lagradost.cloudstream4.viewmodels.ExtensionsAction
 import com.lagradost.cloudstream4.viewmodels.ExtensionsViewModel2
 import com.mihon.presentation.settings.collectAsState
+import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.stringResource
 
-private enum class DesktopDestination(val label: String) {
-    Providers("Providers"),
-    Extensions("Extensions"),
-    Settings("Settings"),
-    About("About"),
+private enum class DesktopDestination(val label: String, val icon: DrawableResource) {
+    Home("Ana Sayfa", Res.drawable.ic_home),
+    Extensions("Eklentiler", Res.drawable.ic_extensions),
+    Settings("Ayarlar", Res.drawable.ic_settings),
+    About("Hakkında", Res.drawable.ic_info),
 }
 
 @Composable
@@ -65,11 +68,23 @@ fun CloudStreamDesktopApp() {
     val extensionsViewModel = remember {
         ExtensionsViewModel2(settings = settings, manager = repositoryManager)
     }
+    val discordRpc = remember { DiscordRpcManager(settings) }
+
+    val discordEnabled by settings.discord.enabled.collectAsState()
+    val discordShowBrowsing by settings.discord.showBrowsing.collectAsState()
+    val discordClientId by settings.discord.clientId.collectAsState()
+
     LaunchedEffect(extensionsViewModel) {
         extensionsViewModel.onAction(ExtensionsAction.Init)
     }
     LaunchedEffect(pluginManager) {
         pluginManager.loadAllInstalled()
+    }
+    LaunchedEffect(discordEnabled, discordShowBrowsing, discordClientId) {
+        discordRpc.onSettingsChanged()
+    }
+    DisposableEffect(discordRpc) {
+        onDispose { discordRpc.shutdown() }
     }
 
     CloudStreamTheme(mode = themeMode, primaryColor = primaryColor) {
@@ -79,17 +94,20 @@ fun CloudStreamDesktopApp() {
                 color = MaterialTheme.colorScheme.background,
                 contentColor = MaterialTheme.colorScheme.onBackground,
             ) {
-                var destination by remember { mutableStateOf(DesktopDestination.Providers) }
-                Row(modifier = Modifier.fillMaxSize()) {
-                    DesktopSidebar(current = destination, onSelect = { destination = it })
-                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                var destination by remember { mutableStateOf(DesktopDestination.Home) }
+                LaunchedEffect(destination) {
+                    discordRpc.updateBrowsing(destination.label)
+                }
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         when (destination) {
-                            DesktopDestination.Providers -> ProvidersScreen(pluginManager)
+                            DesktopDestination.Home -> ProvidersScreen(pluginManager, discordRpc)
                             DesktopDestination.Extensions -> ExtensionsScreen(extensionsViewModel, pluginManager)
                             DesktopDestination.Settings -> SettingsScreen(settings)
                             DesktopDestination.About -> AboutScreen()
                         }
                     }
+                    MobileBottomBar(current = destination, onSelect = { destination = it })
                 }
             }
         }
@@ -97,67 +115,63 @@ fun CloudStreamDesktopApp() {
 }
 
 @Composable
-private fun DesktopSidebar(
+private fun MobileBottomBar(
     current: DesktopDestination,
     onSelect: (DesktopDestination) -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .width(220.dp)
-            .fillMaxHeight()
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(horizontal = 14.dp, vertical = 18.dp),
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
         Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(68.dp)
+                .padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 8.dp),
         ) {
-            Image(
-                painter = painterResource(Res.drawable.default_icon),
-                contentDescription = null,
-                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)),
-            )
-            Spacer(Modifier.width(10.dp))
-            Column {
-                Text(
-                    text = stringResource(Res.string.app_name),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = "Linux desktop",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            DesktopDestination.entries.forEach { destination ->
+                val selected = destination == current
+                val contentColor = if (selected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { onSelect(destination) }
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Surface(
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                        } else {
+                            Color.Transparent
+                        },
+                        contentColor = contentColor,
+                        shape = RoundedCornerShape(50),
+                    ) {
+                        Icon(
+                            painter = painterResource(destination.icon),
+                            contentDescription = destination.label,
+                            modifier = Modifier
+                                .padding(horizontal = 18.dp, vertical = 6.dp)
+                                .size(22.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = destination.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = contentColor,
+                    )
+                }
             }
         }
-        Spacer(Modifier.height(28.dp))
-        DesktopDestination.entries.forEach { destination ->
-            val selected = destination == current
-            Surface(
-                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                contentColor = if (selected) Color.White else MaterialTheme.colorScheme.onBackground,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 3.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable { onSelect(destination) },
-            ) {
-                Text(
-                    text = destination.label,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                )
-            }
-        }
-        Spacer(Modifier.weight(1f))
-        Text(
-            text = "Desktop preview · v4.9.1",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 8.dp),
-        )
     }
 }
