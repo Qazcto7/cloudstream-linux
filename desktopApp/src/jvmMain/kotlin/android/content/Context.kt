@@ -1,5 +1,7 @@
 package android.content
 
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.content.res.Resources
 import com.lagradost.cloudstream4.desktop.DesktopPaths
 import java.io.File
@@ -24,6 +26,12 @@ open class Context {
 
     open val resources: Resources
         get() = Resources()
+
+    open val packageManager: PackageManager
+        get() = PackageManager()
+
+    open val applicationInfo: ApplicationInfo
+        get() = ApplicationInfo()
 
     open fun getExternalFilesDir(type: String?): File? {
         val target = DesktopPaths.dataDir.resolve("external").let {

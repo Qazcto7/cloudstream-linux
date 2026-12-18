@@ -24,6 +24,7 @@ kotlin {
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.dex2jar.translator)
             implementation(libs.jna)
+            implementation(libs.nicehttp)
             implementation(compose.desktop.currentOs) {
                 // compose.desktop.currentOs imports the wrong material 2, so we exclude it
                 exclude(group = "org.jetbrains.compose.material", module = "material")

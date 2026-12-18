@@ -68,6 +68,11 @@ class JvmPluginManager(
     private val pluginsDir: Path = DesktopPaths.pluginsDir,
     private val jarCacheDir: Path = DesktopPaths.cacheDir.resolve("plugin-jars"),
 ) {
+    init {
+        // Extensions using Kraptor's WebViewKernel download a Chromium bundle when this is unset.
+        System.setProperty("kraptor.webview.kernel", "desktop")
+    }
+
     private val json = Json {
         ignoreUnknownKeys = true
         isLenient = true
@@ -236,7 +241,7 @@ class JvmPluginManager(
     private fun translateDexToJar(dexBytes: List<ByteArray>): Path {
         val digest = MessageDigest.getInstance("SHA-256")
         dexBytes.forEach { digest.update(it) }
-        val cacheKey = digest.digest().joinToString("") { "%02x".format(it) }
+        val cacheKey = digest.digest().joinToString("") { "%02x".format(it) } + "-v2"
         Files.createDirectories(jarCacheDir)
         val target = jarCacheDir.resolve("$cacheKey.jar")
         if (Files.isRegularFile(target) && Files.size(target) > 0L) {
@@ -251,7 +256,7 @@ class JvmPluginManager(
         }
         val temp = Files.createTempFile(jarCacheDir, "plugin-", ".jar.tmp")
         try {
-            Dex2jar.from(reader).to(temp)
+            Dex2jar.from(reader).dontSanitizeNames(true).to(temp)
             try {
                 Files.move(
                     temp,

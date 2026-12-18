@@ -15,10 +15,23 @@ class CookieManager private constructor() {
 
     fun acceptCookie(): Boolean = false
 
+    fun flush() = Unit
+
+    fun removeAllCookies() = Unit
+
     companion object {
         private val instance = CookieManager()
 
         @JvmStatic
         fun getInstance(): CookieManager = instance
+
+        @JvmStatic
+        fun getInstance(context: android.content.Context?): CookieManager = instance
+
+        @JvmStatic
+        fun setAcceptFileSchemeCookies(accept: Boolean) = Unit
+
+        @JvmStatic
+        fun allowFileSchemeCookies(): Boolean = false
     }
 }

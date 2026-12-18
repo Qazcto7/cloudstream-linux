@@ -12,6 +12,11 @@ object Build {
     @JvmField val TYPE: String = "user"
     @JvmField val TAGS: String = "release-keys"
     @JvmField val ID: String = "LINUX"
+    @JvmField val SUPPORTED_ABIS: Array<String> = arrayOf("x86_64", "x86")
+    @JvmField val SUPPORTED_64_BIT_ABIS: Array<String> = arrayOf("x86_64")
+    @JvmField val SUPPORTED_32_BIT_ABIS: Array<String> = arrayOf("x86")
+    @JvmField val CPU_ABI: String = "x86_64"
+    @JvmField val CPU_ABI2: String = "x86"
 
     object VERSION {
         @JvmField val SDK_INT: Int = 34
