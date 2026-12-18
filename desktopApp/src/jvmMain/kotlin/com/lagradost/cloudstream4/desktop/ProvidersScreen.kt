@@ -33,6 +33,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -659,6 +660,8 @@ private fun HomePane(
             sections.forEach { section ->
                 if (section.list.isNotEmpty()) {
                     item(key = "header-${section.name}") {
+                        val rawTitle = section.name.ifBlank { strings.latest }
+                        val sectionTitle = rememberTranslatedContent(rawTitle) ?: rawTitle
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -666,7 +669,7 @@ private fun HomePane(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = section.name.ifBlank { strings.latest },
+                                text = sectionTitle,
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.weight(1f),
@@ -774,7 +777,8 @@ private fun HeroBanner(
     val strings = LocalDesktopStrings.current
     val backdrop = detail?.backgroundPosterUrl ?: detail?.posterUrl ?: item.posterUrl
     val headers = detail?.posterHeaders ?: item.posterHeaders
-    val title = detail?.name ?: item.name
+    val rawTitle = detail?.name ?: item.name
+    val title = rememberTranslatedContent(rawTitle) ?: rawTitle
     val tags = detail?.tags?.takeIf { it.isNotEmpty() } ?: buildList {
         item.type?.let { add(it.name) }
         (item as? MovieSearchResponse)?.year?.let { add(it.toString()) }
@@ -844,6 +848,7 @@ private fun PosterCard(
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalDesktopStrings.current
+    val displayName = rememberTranslatedContent(item.name) ?: item.name
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
@@ -860,7 +865,7 @@ private fun PosterCard(
                 headers = item.posterHeaders,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
-                contentDescription = item.name,
+                contentDescription = displayName,
             )
             val badge = buildList {
                 (item as? MovieSearchResponse)?.year?.let { add(it.toString()) }
@@ -893,7 +898,7 @@ private fun PosterCard(
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            text = item.name,
+            text = displayName,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
             maxLines = 2,
@@ -996,6 +1001,8 @@ private fun DetailPane(
     onPlayRequest: (PlaybackRequest) -> Unit,
 ) {
     val strings = LocalDesktopStrings.current
+    val downloads by DownloadManager.state.collectAsState()
+    var activeDownloadId by remember { mutableStateOf<String?>(null) }
     var resolving by remember { mutableStateOf<String?>(null) }
     var activeLabel by remember { mutableStateOf<String?>(null) }
     var resolveError by remember { mutableStateOf<String?>(null) }
@@ -1009,6 +1016,8 @@ private fun DetailPane(
     val libraryState by LibraryStore.state.collectAsState()
     val favoriteId = LibraryStore.favoriteId(provider.name, response.url)
     val isFavorite = libraryState.favorites.any { it.id == favoriteId }
+    val displayTitle = rememberTranslatedContent(response.name) ?: response.name
+    val displayActiveLabel = rememberTranslatedContent(activeLabel) ?: activeLabel
 
     fun resolve(entry: PlayableEntry) {
         if (resolving != null) return
@@ -1057,7 +1066,7 @@ private fun DetailPane(
             onPlayRequest(
                 PlaybackRequest(
                     link = links.first(),
-                    title = listOfNotNull(response.name, activeLabel).joinToString(" · "),
+                    title = listOfNotNull(displayTitle, displayActiveLabel).joinToString(" · "),
                     posterUrl = posterUrl,
                     isLive = isLive,
                     providerName = provider.name,
@@ -1105,7 +1114,7 @@ private fun DetailPane(
                         modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(20.dp),
                     ) {
                         Text(
-                            text = response.name,
+                            text = displayTitle,
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White,
@@ -1150,7 +1159,7 @@ private fun DetailPane(
                         LibraryStore.toggleFavorite(
                             providerName = provider.name,
                             pageUrl = response.url,
-                            title = response.name,
+                            title = displayTitle,
                             posterUrl = posterUrl,
                             posterHeaders = response.posterHeaders.orEmpty(),
                         )
@@ -1245,7 +1254,7 @@ private fun DetailPane(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = strings.linksHeading + (activeLabel?.let { " · $it" } ?: ""),
+                                text = strings.linksHeading + (displayActiveLabel?.let { " · $it" } ?: ""),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 2,
@@ -1272,12 +1281,101 @@ private fun DetailPane(
                             text = strings.close,
                             onClick = {
                                 activeLabel = null
+                                activeDownloadId = null
                                 links = emptyList()
                                 resolveError = null
                                 subtitleCount = 0
                                 playerMessage = null
                             },
                         )
+                    }
+                    val activeDownload = activeDownloadId?.let { id ->
+                        downloads.firstOrNull { it.id == id }
+                    }
+                    activeDownload?.let { entry ->
+                        Spacer(Modifier.height(10.dp))
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = entry.title,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    when (entry.status) {
+                                        DownloadStatus.Downloading, DownloadStatus.Queued -> {
+                                            BlackButton(
+                                                text = strings.cancel,
+                                                onClick = { DownloadManager.cancelDownload(entry.id) },
+                                            )
+                                        }
+                                        else -> Unit
+                                    }
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                val statusText = when (entry.status) {
+                                    DownloadStatus.Queued -> strings.downloadStatusQueued
+                                    DownloadStatus.Downloading -> {
+                                        val total = entry.totalBytes
+                                        if (total != null && total > 0L) {
+                                            val fraction = (entry.downloadedBytes.toFloat() / total.toFloat())
+                                                .coerceIn(0f, 1f)
+                                            "${strings.downloadStatusDownloading} ${(fraction * 100).toInt()}% · " +
+                                                "${formatDownloadSize(entry.downloadedBytes)} / ${formatDownloadSize(total)}"
+                                        } else {
+                                            "${strings.downloadStatusDownloading} ${formatDownloadSize(entry.downloadedBytes)}"
+                                        }
+                                    }
+                                    DownloadStatus.Completed -> strings.downloadStatusCompleted
+                                    DownloadStatus.Failed -> strings.downloadStatusFailed
+                                }
+                                Text(
+                                    text = statusText,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = when (entry.status) {
+                                        DownloadStatus.Failed -> MaterialTheme.colorScheme.error
+                                        DownloadStatus.Completed -> MaterialTheme.colorScheme.primary
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                                val total = entry.totalBytes
+                                if (entry.status == DownloadStatus.Downloading || entry.status == DownloadStatus.Queued) {
+                                    Spacer(Modifier.height(6.dp))
+                                    if (total != null && total > 0L) {
+                                        val fraction = (entry.downloadedBytes.toFloat() / total.toFloat())
+                                            .coerceIn(0f, 1f)
+                                        LinearProgressIndicator(
+                                            progress = { fraction },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            trackColor = MaterialTheme.colorScheme.surface,
+                                        )
+                                    } else {
+                                        LinearProgressIndicator(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            trackColor = MaterialTheme.colorScheme.surface,
+                                        )
+                                    }
+                                }
+                                if (entry.status == DownloadStatus.Failed && entry.error != null) {
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = strings.downloadError(entry.error),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            }
+                        }
                     }
                     resolveError?.let { message ->
                         Spacer(Modifier.height(8.dp))
@@ -1300,7 +1398,7 @@ private fun DetailPane(
                                         onPlayRequest(
                                             PlaybackRequest(
                                                 link = link,
-                                                title = listOfNotNull(response.name, activeLabel).joinToString(" · "),
+                                                title = listOfNotNull(displayTitle, displayActiveLabel).joinToString(" · "),
                                                 posterUrl = posterUrl,
                                                 isLive = isLive,
                                                 providerName = provider.name,
@@ -1332,13 +1430,14 @@ private fun DetailPane(
                                         }
                                     },
                                     onDownload = {
-                                        DownloadManager.startDownload(
-                                            title = listOfNotNull(response.name, activeLabel).joinToString(" · "),
+                                        val downloadId = DownloadManager.startDownload(
+                                            title = listOfNotNull(displayTitle, displayActiveLabel).joinToString(" · "),
                                             providerName = provider.name,
                                             posterUrl = posterUrl,
                                             link = link,
                                         )
-                                        playerMessage = strings.downloadStarted
+                                        activeDownloadId = downloadId
+                                        playerMessage = null
                                     },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
@@ -1435,4 +1534,11 @@ private suspend fun <T> withTimeoutMessage(
     withTimeout(timeoutMs) { block() }
 } catch (_: TimeoutCancellationException) {
     throw RuntimeException(strings.timeoutMessage(timeoutMs / 1000))
+}
+
+private fun formatDownloadSize(bytes: Long): String = when {
+    bytes >= 1024L * 1024L * 1024L -> String.format("%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0))
+    bytes >= 1024L * 1024L -> String.format("%.1f MB", bytes / (1024.0 * 1024.0))
+    bytes >= 1024L -> String.format("%.0f KB", bytes / 1024.0)
+    else -> "$bytes B"
 }

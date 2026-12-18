@@ -212,6 +212,7 @@ private fun MediaCard(
     onRemove: () -> Unit,
 ) {
     val strings = LocalDesktopStrings.current
+    val displayTitle = rememberTranslatedContent(title) ?: title
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
         contentColor = MaterialTheme.colorScheme.onBackground,
@@ -225,7 +226,7 @@ private fun MediaCard(
             NetworkImage(
                 url = posterUrl,
                 headers = posterHeaders,
-                contentDescription = title,
+                contentDescription = displayTitle,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .width(66.dp)
@@ -235,7 +236,7 @@ private fun MediaCard(
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = title,
+                    text = displayTitle,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
@@ -297,6 +298,7 @@ private fun DownloadCard(
     onPlayRequest: (PlaybackRequest) -> Unit,
 ) {
     val strings = LocalDesktopStrings.current
+    val displayTitle = rememberTranslatedContent(entry.title) ?: entry.title
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
         contentColor = MaterialTheme.colorScheme.onBackground,
@@ -309,7 +311,7 @@ private fun DownloadCard(
         ) {
             NetworkImage(
                 url = entry.posterUrl,
-                contentDescription = entry.title,
+                contentDescription = displayTitle,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .width(66.dp)
@@ -319,7 +321,7 @@ private fun DownloadCard(
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = entry.title,
+                    text = displayTitle,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,

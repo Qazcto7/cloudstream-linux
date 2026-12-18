@@ -31,7 +31,9 @@ Working:
   poster/backdrop detail pages; images are loaded asynchronously and cached under
   `~/.cache/cloudstream/images`
 - **Turkish & English UI**: switch language from Settings → Appearance → Language
-  (also applies to Discord Rich Presence status text)
+  (also applies to Discord Rich Presence status text); provider content titles
+  and category names are translated to the selected UI language via a cached
+  Google Translate web request
 - **Fullscreen playback**: starting a video automatically puts both the app window
   and video into fullscreen mode (bottom navigation hidden, edge-to-edge player),
   restoring the previous window placement on close; a Fullscreen/Exit fullscreen
@@ -44,9 +46,9 @@ Working:
   History records playback title/provider/episode/progress and reopens the
   provider detail page; favorites can be toggled from any detail page;
   resolved links can be downloaded from the stream picker (direct HTTP or
-  ffmpeg for HLS) with progress, cancel/delete and local playback from the
-  Downloads tab. Data lives under `~/.local/share/cloudstream/library.json`
-  and `~/.local/share/cloudstream/downloads/`.
+  ffmpeg for HLS) with inline progress/cancel in the stream picker and
+  progress/cancel/delete/local playback from the Downloads tab. Data lives under
+  `~/.local/share/cloudstream/library.json` and `~/.local/share/cloudstream/downloads/`.
 - **Discord Rich Presence**: optional RPC activity over Discord's Unix IPC socket
   ("Browsing …" while navigating, movie/episode title, pause state, progress and
   poster while playing); configure/toggle in Settings → Discord (default app ID
