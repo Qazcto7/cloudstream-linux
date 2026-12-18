@@ -45,8 +45,10 @@ Working:
 - Providers screen: pick a loaded provider, load its home page, search, open
   details, pick episodes/movies, resolve links and play them
 - **Embedded player**: links play inside the app window through libmpv's software
-  render API (JNA bindings, `vo=libmpv`, headers/referer forwarded) with play/pause,
-  seek slider, volume and replay; embedded mpv/VLC/browser/copy-URL fallback remains
+  render API (JNA bindings, `vo=libmpv`, headers/referer forwarded) with play/pause
+  icon, seek slider, volume and replay; overlay controls auto-hide after 3 seconds
+  while playing and reappear on mouse movement, with a Fullscreen/Exit fullscreen
+  button; embedded mpv/VLC/browser/copy-URL fallback remains
 - **Android compatibility layer**: stubs for `android.content.Context`,
   `SharedPreferences`, `Resources`, `android.util.Log`, `Base64`, `android.net.Uri`,
   `android.text.Html/TextUtils`, `Build`, `Environment`, `Looper`/`Handler`,
