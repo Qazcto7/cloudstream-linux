@@ -163,6 +163,9 @@ class MpvController(
         setOption("video-timing-offset", "0")
         setOption("hwdec", "no")
         setOption("keep-open", "no")
+        // mpv's yt-dlp hook can fail on direct HLS/video URLs (e.g. Beeg m3u8)
+        // and abort loading; links are already resolved by CloudStream providers.
+        setOption("ytdl", "no")
         setOption("msg-level", "all=error")
         setOption("audio-client-name", "CloudStream")
 
